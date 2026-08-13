@@ -16,6 +16,7 @@ class CommandSettingsTest {
 
         assertEquals("köpek", settings.main());
         assertEquals(CommandSettings.Action.COME_HERE, settings.action("çağır"));
+        assertEquals(CommandSettings.Action.HEAL, settings.action("iyileştir"));
         assertTrue(warnings.isEmpty());
     }
 
@@ -25,6 +26,7 @@ class CommandSettingsTest {
         config.set("Commands.Main", "Evcil");
         config.set("Commands.Aliases", List.of("dostum"));
         config.set("Commands.Subcommands.ComeHere", List.of("getir", "yanıma"));
+        config.set("Commands.Subcommands.Heal", List.of("canlandır"));
 
         List<String> warnings = new ArrayList<>();
         CommandSettings settings = CommandSettings.load(config, warnings::add);
@@ -33,6 +35,7 @@ class CommandSettingsTest {
         assertEquals(List.of("dostum"), settings.aliases());
         assertEquals(CommandSettings.Action.COME_HERE, settings.action("GETİR"));
         assertEquals(CommandSettings.Action.COME_HERE, settings.action("yanıma"));
+        assertEquals(CommandSettings.Action.HEAL, settings.action("CANLANDIR"));
         assertNull(settings.action("buraya"));
         assertTrue(warnings.isEmpty());
     }

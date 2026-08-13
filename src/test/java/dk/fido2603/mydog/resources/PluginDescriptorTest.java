@@ -15,10 +15,12 @@ class PluginDescriptorTest {
     void descriptorPublishesOnlyTurkishBaseCommand() throws IOException {
         try (var stream = getClass().getClassLoader().getResourceAsStream("plugin.yml")) {
             assertNotNull(stream);
-            String descriptor = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            String descriptor = new String(stream.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("\r\n", "\n");
             assertTrue(descriptor.contains("  köpek:\n"));
             assertFalse(descriptor.contains("  kopek:\n"));
             assertFalse(descriptor.contains("  mydog:\n"));
+            assertTrue(descriptor.contains("  mydog.heal:\n"));
             assertFalse(descriptor.contains("aliases:"));
 
             YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(descriptor));

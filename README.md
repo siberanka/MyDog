@@ -43,6 +43,7 @@ Commands:
     Help: [yardım]
     Dogs: [liste, köpekler]
     Stats: [durum, istatistik]
+    Heal: [iyileştir]
     ComeHere: [çağır]
     Attack: [saldır]
     Defence: [savun]
@@ -65,6 +66,7 @@ Commands:
 - `/köpek liste`
 - `/köpek köpekler`
 - `/köpek durum <köpek>`
+- `/köpek iyileştir <köpek|tümü>`
 - `/köpek saldır <köpek>`
 - `/köpek savun <köpek>`
 - `/köpek otur <köpek|tümü>`
@@ -85,11 +87,28 @@ Commands:
 
 Oyun içindeki `/köpek yardım` çıktısı yalnızca oyuncunun yetkili olduğu komutları gösterir.
 
+`/köpek iyileştir`, oyuncunun ana elindeki normal biftekleri (`COOKED_BEEF`) köpek kimliği sırasıyla kullanır. Her biftek Vanilla kurt beslemesindeki gibi en fazla 2 can yeniler. Seçilen köpeğin canını doldurmaya yetecek sayı kadar biftek tüketilir; biftek yetersizse eldeki bütün biftekler kullanılır. `tümü` hedefinde aynı işlem köpeklere sırayla uygulanır. Özel isim, lore, PDC veya başka özel veri taşıyan biftekler yanlışlıkla tüketilmez. İyileştirme olayı başka bir eklenti tarafından iptal edilirse ilgili köpek ve biftek değiştirilmez. Komut `mydog.heal` yetkisini gerektirir ve yaratıcı modda da biftek tüketir.
+
 ## Diğer mob ve model eklentileri
 
 MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kayıt sırasında MythicMobs etkin mobları, MCPets'in `AlmPet` işaretli petleri, Citizens/NPC işaretleri ve WildStacker'da birden fazla varlık içeren yığınlar reddedilir. Bu denetimler isteğe bağlı eklentilere sabit bağımlılık eklemeden, çalışma anındaki resmi API/işaretler üzerinden yapılır.
 
 ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa taban varlığın adı korunur ve görünür ad için MyDog'a ait, geçici bir `TextDisplay` kullanılır. Gösterim köpekle birlikte taşınır; köpek ölünce, özgür bırakılınca veya eklenti kapanınca temizlenir. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
+
+İsim etiketi model tarafından gizlenen taban varlığın yolcusu değildir; bağımsız olarak takip edilir. `OnlyShowNametagOnHover` açık olsa bile ModelEngine/BetterModel taban kurdu gizliyorsa istemcinin etiketi görebilmesi için görünür display yedeğine geçilir. Etiket yüksekliği model boyutuna göre `config.yml` içinden ayarlanabilir:
+
+```yaml
+DogSettings:
+  NameDisplayHeight: 1.35
+```
+
+## Hata ve uyumluluk tanılaması
+
+Eklenti `plugins/MyDog/error.log` içinde asenkron ve ayrıntılı tanılama kaydı tutar. Sunucu/Paper/Java sürümü, yüklü eklentiler ve sürümleri, MyDog ile ilişkili yakalanmamış Paper hataları, veri kayıt sorunları, entegrasyon API hataları ve isim etiketi sağlık durumu bu dosyaya yazılır.
+
+İsim kayıtları; kurt ve display UUID'sini, dünya/konum bilgisini, görünürlük durumunu, model algılama sonucunu, PDC/metadata işaretlerini ve takip eden oyuncu sayılarını içerir. Sunucu durumu sağlıklı görünmesine rağmen istemcide isim yoksa bu kayıt, paket veya model katmanında etkili olabilecek eklentileri karşılaştırmak için kullanılabilir.
+
+Disk kullanımının sınırsız büyümemesi için aktif dosya 4 MiB ile sınırlıdır ve en fazla üç eski arşiv (`error.log.1`–`error.log.3`) saklanır. Disk yazımı ana sunucu thread'inde yapılmaz; kuyruk dolarsa atlanan kayıt sayısı ayrıca raporlanır.
 
 ## Güncelleme denetimi
 

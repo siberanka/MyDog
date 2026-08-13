@@ -117,6 +117,7 @@ final class CommandSettings {
         values.put(Action.HELP, List.of("yardım"));
         values.put(Action.DOGS, List.of("liste", "köpekler"));
         values.put(Action.STATS, List.of("durum", "istatistik"));
+        values.put(Action.HEAL, List.of("iyileştir"));
         values.put(Action.COME_HERE, List.of("çağır"));
         values.put(Action.ATTACK, List.of("saldır"));
         values.put(Action.DEFENCE, List.of("savun"));
@@ -137,7 +138,7 @@ final class CommandSettings {
     }
 
     enum Action {
-        HELP("Help"), DOGS("Dogs"), STATS("Stats"), COME_HERE("ComeHere"), ATTACK("Attack"),
+        HELP("Help"), DOGS("Dogs"), STATS("Stats"), HEAL("Heal"), COME_HERE("ComeHere"), ATTACK("Attack"),
         DEFENCE("Defence"), SIT("Sit"), STAND("Stand"), RENAME("Rename"), FREE("Free"),
         PUT_DOWN("PutDown"), SET_ID("SetId"), SET_LEVEL("SetLevel"), TRADE("Trade"),
         ACCEPT("Accept"), DENY("Deny"), RELOAD("Reload"), SAVE("Save"), UPDATE("Update");

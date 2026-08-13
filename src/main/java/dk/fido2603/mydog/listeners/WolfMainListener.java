@@ -3,6 +3,7 @@ package dk.fido2603.mydog.listeners;
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.objects.LevelFactory.Level;
 import dk.fido2603.mydog.MyDog;
+import dk.fido2603.mydog.managers.DogHealingService;
 import dk.fido2603.mydog.utils.RegistryUtils;
 import dk.fido2603.mydog.utils.MessageUtils;
 import net.kyori.adventure.text.Component;
@@ -263,7 +264,7 @@ public class WolfMainListener implements Listener {
             case RABBIT:
             case COOKED_RABBIT:
             case ROTTEN_FLESH:
-                healthPoints = 2.0;
+                healthPoints = DogHealingService.STEAK_HEAL_POINTS;
                 break;
             default:
                 if (player.isSneaking()) {

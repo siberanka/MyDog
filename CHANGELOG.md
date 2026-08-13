@@ -1,5 +1,14 @@
 # Değişiklik günlüğü
 
+## 1.1.0 - 2026-08-13
+
+- Ana eldeki normal biftekleri köpek kimliği sırasıyla, her biftekte en fazla 2 can olacak şekilde tüketen `/köpek iyileştir <kimlik|tümü>` komutu eklendi.
+- İyileştirme işlemi özel verili biftekleri reddeder, başka eklentilerin `EntityRegainHealthEvent` kararını uygular, geçersiz sağlık değerlerinde kapalı kalır ve başarısız sağlık uygulamasında biftek tüketimini geri alır.
+- Model eklentilerinin taban kurdu paket düzeyinde gizlemesinden etkilenmemesi için isim etiketleri bağımsız ve kendini onaran `TextDisplay` takibine geçirildi.
+- Model boyutları için yapılandırılabilir `DogSettings.NameDisplayHeight` ayarı eklendi.
+- Sunucu ortamını, eklenti sürümlerini, Paper hatalarını, entegrasyon arızalarını ve ayrıntılı isim etiketi durumunu sınırlı/rotasyonlu `error.log` dosyasına yazan geri bildirim sistemi eklendi.
+- Paper 26.x'in Brigadier tabanlı komut haritasında `/evcil yenile` sırasında oluşan kayıt kaldırma hatası giderildi; komut ve sekme tamamlama arızaları ayrıntılarıyla `error.log` içine alınmaya başlandı.
+
 ## 1.0.1 - 2026-08-13
 
 - Tüm oyuncu mesajları düzenlenebilir `lang.yml` dosyasına taşındı; `/köpek` özetindeki yazar satırı kaldırıldı ve başlık yapılandırılabilir yapıldı.

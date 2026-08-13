@@ -6,7 +6,11 @@ import org.bukkit.command.SimpleCommandMap;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.AbstractMap;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -14,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CommandManagerTest {
     @Test
     void unregisterRemovesPrimaryAliasAndNamespaceMappings() {
-        SimpleCommandMap commandMap = new SimpleCommandMap(null, new HashMap<>());
+        SimpleCommandMap commandMap = new SimpleCommandMap(null, new NoIteratorRemovalMap<>());
         Command command = new Command("evcil", "", "/evcil", List.of("dost")) {
             @Override
             public boolean execute(CommandSender sender, String commandLabel, String[] args) {
@@ -28,5 +32,30 @@ class CommandManagerTest {
         CommandManager.unregisterCommand(commandMap, command);
 
         assertFalse(commandMap.getKnownCommands().containsValue(command));
+    }
+
+    /** Mirrors Paper 26.x: key-based removal works, but entrySet iterator removal does not. */
+    private static final class NoIteratorRemovalMap<K, V> extends AbstractMap<K, V> {
+        private final Map<K, V> values = new HashMap<>();
+
+        @Override
+        public V put(K key, V value) {
+            return values.put(key, value);
+        }
+
+        @Override
+        public V get(Object key) {
+            return values.get(key);
+        }
+
+        @Override
+        public boolean remove(Object key, Object value) {
+            return values.remove(key, value);
+        }
+
+        @Override
+        public Set<Entry<K, V>> entrySet() {
+            return Collections.unmodifiableMap(values).entrySet();
+        }
     }
 }

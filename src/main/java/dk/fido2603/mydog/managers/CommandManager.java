@@ -34,11 +34,13 @@ public final class CommandManager {
     private static final double MAX_TRADE_PRICE = 1_000_000_000_000D;
 
     private final MyDog plugin;
+    private final DogHealingService healingService;
     private CommandSettings settings = CommandSettings.defaultsOnly();
     private Command registeredCommand;
 
     public CommandManager(MyDog plugin) {
         this.plugin = plugin;
+        this.healingService = new DogHealingService(plugin);
     }
 
     public void reloadConfiguration(FileConfiguration config) {
@@ -83,7 +85,15 @@ public final class CommandManager {
 
     static void unregisterCommand(CommandMap commandMap, Command command) {
         command.unregister(commandMap);
-        commandMap.getKnownCommands().entrySet().removeIf(entry -> entry.getValue() == command);
+        Map<String, Command> knownCommands = commandMap.getKnownCommands();
+        List<String> registrations = knownCommands.entrySet().stream()
+                .filter(entry -> entry.getValue() == command)
+                .map(Map.Entry::getKey)
+                .toList();
+        // Paper 26.x exposes a Brigadier-backed map whose entry iterator cannot remove entries.
+        // Removing each captured key through Map.remove(key, value) updates both that map and
+        // older mutable SimpleCommandMap implementations without depending on internals.
+        registrations.forEach(key -> knownCommands.remove(key, command));
     }
 
     public Map<String, Component> languagePlaceholders() {
@@ -92,6 +102,7 @@ public final class CommandManager {
         values.put("help", label(CommandSettings.Action.HELP));
         values.put("dogs", label(CommandSettings.Action.DOGS));
         values.put("stats", label(CommandSettings.Action.STATS));
+        values.put("heal", label(CommandSettings.Action.HEAL));
         values.put("comeHere", label(CommandSettings.Action.COME_HERE));
         values.put("attack", label(CommandSettings.Action.ATTACK));
         values.put("defence", label(CommandSettings.Action.DEFENCE));
@@ -135,6 +146,7 @@ public final class CommandManager {
             case PUT_DOWN -> withDog(sender, args, "mydog.putdown", this::putDown);
             case FREE -> withDog(sender, args, "mydog.free", this::release);
             case STATS -> withDog(sender, args, "mydog.stats", this::showStats);
+            case HEAL -> withDogs(sender, args, "mydog.heal", this::heal);
             case COME_HERE -> withDogs(sender, args, "mydog.comehere", this::comeHere);
             case SIT -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, true));
             case STAND -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, false));
@@ -163,6 +175,7 @@ public final class CommandManager {
         help(sender, "mydog.help", "help.yardım");
         help(sender, "mydog.dogs", "help.liste");
         help(sender, "mydog.stats", "help.durum");
+        help(sender, "mydog.heal", "help.iyileştir");
         help(sender, "mydog.comehere", "help.çağır");
         help(sender, "mydog.sit", "help.otur");
         help(sender, "mydog.togglemode", "help.kip");
@@ -273,6 +286,36 @@ public final class CommandManager {
         }
         reply(sender, "command.sitting-result", "count", changed,
                 "state", plugin.getLanguageManager().message(sitting ? "command.sitting" : "command.standing"));
+    }
+
+    private void heal(Player player, List<Dog> dogs) {
+        DogHealingService.Result result = healingService.heal(player, dogs);
+        if (result.invalidSteak()) {
+            reply(player, "command.heal-steak-required");
+            return;
+        }
+        if (result.healedDogs() == 0) {
+            if (result.inventoryChanged()) reply(player, "command.heal-inventory-changed");
+            else if (result.blockedDogs() > 0) reply(player, "command.heal-blocked");
+            else reply(player, "command.heal-none");
+            if (result.unloadedDogs() > 0) {
+                reply(player, "command.heal-unloaded", "count", result.unloadedDogs());
+            }
+            return;
+        }
+
+        DecimalFormat decimal = new DecimalFormat("0.#");
+        reply(player, "command.heal-result", "count", result.healedDogs(),
+                "steaks", result.consumedSteaks(), "health", decimal.format(result.restoredHealth()));
+        if (result.steaksExhausted()) reply(player, "command.heal-steaks-exhausted");
+        if (result.unloadedDogs() > 0) {
+            reply(player, "command.heal-unloaded", "count", result.unloadedDogs());
+        }
+        if (result.blockedDogs() > 0) {
+            reply(player, "command.heal-blocked-count", "count", result.blockedDogs());
+        }
+        if (result.inventoryChanged()) reply(player, "command.heal-inventory-changed");
+        if (result.targetLimitReached()) reply(player, "command.heal-target-limit");
     }
 
     private void setAttackMode(CommandSender sender, List<Dog> dogs, boolean attacking) {
@@ -548,6 +591,7 @@ public final class CommandManager {
             addIfPermitted(sender, candidates, "mydog.help", CommandSettings.Action.HELP);
             addIfPermitted(sender, candidates, "mydog.dogs", CommandSettings.Action.DOGS);
             addIfPermitted(sender, candidates, "mydog.stats", CommandSettings.Action.STATS);
+            addIfPermitted(sender, candidates, "mydog.heal", CommandSettings.Action.HEAL);
             addIfPermitted(sender, candidates, "mydog.comehere", CommandSettings.Action.COME_HERE);
             addIfPermitted(sender, candidates, "mydog.sit", CommandSettings.Action.SIT, CommandSettings.Action.STAND);
             addIfPermitted(sender, candidates, "mydog.togglemode", CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE);
@@ -562,13 +606,14 @@ public final class CommandManager {
             addIfPermitted(sender, candidates, "mydog.save", CommandSettings.Action.SAVE);
         } else if (sender instanceof Player player && args.length == 2) {
             CommandSettings.Action action = settings.action(args[0]);
-            if (action != null && Set.of(CommandSettings.Action.STATS, CommandSettings.Action.COME_HERE,
+            if (action != null && Set.of(CommandSettings.Action.STATS, CommandSettings.Action.HEAL,
+                    CommandSettings.Action.COME_HERE,
                     CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
                     CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
                     CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
                     CommandSettings.Action.TRADE).contains(action)) {
                 for (Dog dog : sortedDogs(player)) candidates.add(Integer.toString(dog.getIdentifier()));
-                if (Set.of(CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
+                if (Set.of(CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
                         CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
                         CommandSettings.Action.DEFENCE).contains(action)) candidates.add("tümü");
             }
@@ -611,12 +656,36 @@ public final class CommandManager {
 
         @Override
         public boolean execute(CommandSender sender, String commandLabel, String[] args) {
-            return onCommand(sender, this, commandLabel, args);
+            try {
+                return onCommand(sender, this, commandLabel, args);
+            } catch (RuntimeException | Error throwable) {
+                plugin.getDiagnostics().error("COMMAND_EXECUTION_FAILED",
+                        "MyDog komutu çalıştırılırken beklenmeyen bir hata oluştu.",
+                        commandContext(sender, commandLabel, args), throwable);
+                throw throwable;
+            }
         }
 
         @Override
         public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
-            return onTabComplete(sender, this, alias, args);
+            try {
+                return onTabComplete(sender, this, alias, args);
+            } catch (RuntimeException | Error throwable) {
+                plugin.getDiagnostics().error("COMMAND_TAB_COMPLETION_FAILED",
+                        "MyDog komut önerileri hazırlanırken beklenmeyen bir hata oluştu.",
+                        commandContext(sender, alias, args), throwable);
+                throw throwable;
+            }
+        }
+
+        private Map<String, Object> commandContext(CommandSender sender, String label, String[] args) {
+            Map<String, Object> context = new LinkedHashMap<>();
+            context.put("sender", sender.getName());
+            context.put("senderType", sender.getClass().getName());
+            context.put("commandLabel", label);
+            context.put("subcommand", args.length == 0 ? "<none>" : args[0]);
+            context.put("argumentCount", args.length);
+            return context;
         }
     }
 }

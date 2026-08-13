@@ -29,6 +29,7 @@ permissions:
       mydog.putdown: true
       mydog.dogs: true
       mydog.stats: true
+      mydog.heal: true
       mydog.comehere: true
       mydog.rename: true
       mydog.free: true
@@ -60,6 +61,9 @@ permissions:
     default: true
   mydog.stats:
     description: Oyuncunun köpek bilgilerini görmesine izin verir
+    default: true
+  mydog.heal:
+    description: Oyuncunun ana elindeki bifteklerle kendi köpeklerini iyileştirmesine izin verir
     default: true
   mydog.rename:
     description: Oyuncunun köpeklerini adlandırmasına izin verir
