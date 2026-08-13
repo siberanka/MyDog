@@ -67,10 +67,17 @@ public class DogManager {
             }
         } catch (IOException ex) {
             this.plugin.getLogger().severe("Köpek verileri kaydedilemedi: " + ex.getMessage());
+            this.plugin.getDiagnostics().error("DOG_STORAGE_SAVE_FAILED",
+                    "dogs.yml atomik olarak kaydedilemedi.",
+                    Map.of("target", this.dogsConfigFile.getAbsolutePath(),
+                            "temporary", temporary.getAbsolutePath()), ex);
             try {
                 Files.deleteIfExists(temporary.toPath());
             } catch (IOException cleanupError) {
                 this.plugin.logDebug("Geçici veri dosyası temizlenemedi: " + cleanupError.getMessage());
+                this.plugin.getDiagnostics().error("DOG_STORAGE_TEMP_CLEANUP_FAILED",
+                        "Başarısız kayıt sonrasında geçici dogs.yml dosyası temizlenemedi.",
+                        Map.of("temporary", temporary.getAbsolutePath()), cleanupError);
             }
         }
     }
@@ -326,6 +333,12 @@ public class DogManager {
                 save();
                 plugin.getLogger().severe("Takas ödemesi başarısız oldu; sahiplik geri alma=" + ownershipRolledBack
                         + ", alıcı iadesi=" + refund.transactionSuccess());
+                plugin.getDiagnostics().warning("TRADE_PAYMENT_ROLLBACK",
+                        "Ekonomi ödemesi başarısız oldu; sahiplik geri alma ve iade uygulandı.",
+                        Map.of("dogUuid", dog.getDogId(), "sellerUuid", seller.getUniqueId(),
+                                "buyerUuid", accepter.getUniqueId(), "price", offer.price(),
+                                "ownershipRolledBack", ownershipRolledBack,
+                                "refundSucceeded", refund.transactionSuccess()));
                 return false;
             }
         }

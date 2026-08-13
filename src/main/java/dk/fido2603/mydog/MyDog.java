@@ -11,6 +11,7 @@ import dk.fido2603.mydog.managers.PermissionsManager;
 import dk.fido2603.mydog.managers.TeleportationManager;
 import dk.fido2603.mydog.managers.LanguageManager;
 import dk.fido2603.mydog.managers.CompatibilityManager;
+import dk.fido2603.mydog.diagnostics.DiagnosticManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
 import dk.fido2603.mydog.update.UpdateChecker;
@@ -51,6 +52,7 @@ public class MyDog extends JavaPlugin {
     public boolean expandedSearch = false;
     public boolean onlyShowNametagOnHover = false;
     public boolean showLevelsInNametag = true;
+    public double nameDisplayHeight = 1.35D;
 
     public boolean allowPlayerKillExp = true;
     public boolean allowNametagRename = true;
@@ -73,6 +75,7 @@ public class MyDog extends JavaPlugin {
     private static ParticleUtils particleUtils = null;
     private static LanguageManager languageManager = null;
     private static CompatibilityManager compatibilityManager = null;
+    private static DiagnosticManager diagnosticManager = null;
 
     public boolean randomCollarColor = true;
     public boolean useLevels = true;
@@ -161,6 +164,10 @@ public class MyDog extends JavaPlugin {
         return compatibilityManager;
     }
 
+    public DiagnosticManager getDiagnostics() {
+        return diagnosticManager;
+    }
+
     public static Economy getEconomy() {
         return economy;
     }
@@ -219,6 +226,10 @@ public class MyDog extends JavaPlugin {
         }
         saveConfig();
         economy = null;
+        if (diagnosticManager != null) {
+            diagnosticManager.close();
+            diagnosticManager = null;
+        }
     }
 
     @Override
@@ -230,6 +241,8 @@ public class MyDog extends JavaPlugin {
         instance = this;
         server = getServer();
         config = getConfig();
+        diagnosticManager = new DiagnosticManager(this);
+        getServer().getPluginManager().registerEvents(diagnosticManager, this);
 
         this.commands = new CommandManager(this);
 
@@ -264,6 +277,10 @@ public class MyDog extends JavaPlugin {
         getServer().getPluginManager().registerEvents(tameListener, this);
         getServer().getPluginManager().registerEvents(damageListener, this);
         getServer().getPluginManager().registerEvents(new UpdateNotificationListener(this), this);
+        compatibilityManager.start();
+        diagnosticManager.environmentSnapshot();
+        getLogger().info("Ayrıntılı tanılama kaydı: "
+                + getDataFolder().toPath().resolve("error.log").toAbsolutePath().normalize());
 
         // The dog distance checker, might take some extra powerrr. Checks every ~30 seconds. Starts after 1,5 minutes.
         if (playerDistanceCheck && automaticTeleportation) {
@@ -320,6 +337,8 @@ public class MyDog extends JavaPlugin {
         this.teleportOnWorldChange = config.getBoolean("DogSettings.TeleportOnWorldChange", true);
         this.onlyShowNametagOnHover = config.getBoolean("DogSettings.OnlyShowNametagOnHover", false);
         this.showLevelsInNametag = config.getBoolean("DogSettings.ShowLevelsInNametag", true);
+        this.nameDisplayHeight = boundedDouble(
+                config.getDouble("DogSettings.NameDisplayHeight", 1.35D), 0.25D, 10.0D, 1.35D);
         this.allowPlayerKillExp = config.getBoolean("DogSettings.AllowPlayerKillExp", true);
         this.allowNametagRename = config.getBoolean("DogSettings.AllowNametagRename", true);
         this.allowArrowDamage = config.getBoolean("DogSettings.AllowArrowDamage", false);
@@ -365,6 +384,7 @@ public class MyDog extends JavaPlugin {
 
         commands.reloadConfiguration(config);
         dogManager.load();
+        compatibilityManager.refreshLoadedNames();
     }
 
     private void loadDefaultLevels() {
@@ -399,6 +419,7 @@ public class MyDog extends JavaPlugin {
         config.set("Settings.TeleportAllTameables", this.teleportAllTameables);
         config.set("DogSettings.OnlyShowNametagOnHover", this.onlyShowNametagOnHover);
         config.set("DogSettings.ShowLevelsInNametag", this.showLevelsInNametag);
+        config.set("DogSettings.NameDisplayHeight", this.nameDisplayHeight);
         config.set("DogSettings.AllowPlayerKillExp", this.allowPlayerKillExp);
         config.set("DogSettings.AllowNametagRename", this.allowNametagRename);
         config.set("DogSettings.DogNames", this.dogNames);

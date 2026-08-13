@@ -59,6 +59,10 @@ public final class LanguageManager {
         String template = messages.getString(key);
         if (template == null) {
             plugin.getLogger().severe("Doğrulanmış lang.yml içinde mesaj anahtarı bulunamadı: " + key);
+            plugin.getDiagnostics().errorRateLimited("lang-key-" + key, 60_000L,
+                    "LANG_RUNTIME_KEY_MISSING",
+                    "Doğrulamadan geçmiş lang.yml içinde çalışma anında mesaj anahtarı bulunamadı.",
+                    Map.of("key", key), null);
             return Component.empty();
         }
         if (replacements.length % 2 != 0) throw new IllegalArgumentException("Yer tutucular anahtar/değer çifti olmalı");

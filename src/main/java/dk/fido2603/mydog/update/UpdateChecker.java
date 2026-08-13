@@ -9,6 +9,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -63,7 +64,13 @@ public final class UpdateChecker implements AutoCloseable {
 
         activeRequest = client.sendAsync(request, HttpResponse.BodyHandlers.ofByteArray())
                 .thenApply(this::evaluate)
-                .exceptionally(error -> Result.failed(safeMessage(error)))
+                .exceptionally(error -> {
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    plugin.getDiagnostics().errorRateLimited("update-check", TimeUnit.MINUTES.toMillis(5),
+                            "UPDATE_CHECK_FAILED", "GitHub Releases güncelleme denetimi başarısız oldu.",
+                            Map.of("endpoint", LATEST_RELEASE_URI, "error", safeMessage(error)), cause);
+                    return Result.failed(safeMessage(error));
+                })
                 .whenComplete((result, error) -> {
                     if (result != null) {
                         Result previous = lastResult.getAndSet(result);

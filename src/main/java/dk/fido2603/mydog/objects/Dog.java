@@ -478,6 +478,9 @@ public class Dog {
         Wolf wolf = getWolf();
         if (wolf == null) {
             MyDog.instance().logDebug("Retuning false!");
+            MyDog.instance().getDiagnostics().infoRateLimited("nametag-wolf-unloaded-" + dogId, 60_000L,
+                    "NAMETAG_WOLF_UNLOADED", "İsim etiketi uygulanırken kurt varlığı yüklü değildi.",
+                    Map.of("wolfUuid", dogId, "ownerUuid", dogOwnerId));
             return false;
         }
 
@@ -489,6 +492,10 @@ public class Dog {
             MyDog.instance().logDebug("Returning true!");
             return true;
         }
+        MyDog.instance().getDiagnostics().errorRateLimited("nametag-record-" + dogId, 60_000L,
+                "NAMETAG_DOG_RECORD_MISSING",
+                "Yüklü kurt için dogs.yml kaydı bulunamadığından isim etiketi uygulanamadı.",
+                Map.of("wolfUuid", dogId, "ownerUuid", dogOwnerId), null);
         MyDog.instance().logDebug("Retuning false!");
         return false;
     }
@@ -534,6 +541,10 @@ public class Dog {
         LevelFactory.Level level = MyDog.instance().dogLevels.get(dogsLevel);
         if (level == null) {
             MyDog.instance().logDebug("Level object is null, returning!");
+            MyDog.instance().getDiagnostics().errorRateLimited("dog-health-level-" + dogId, 60_000L,
+                    "DOG_LEVEL_DEFINITION_MISSING",
+                    "Köpeğin sağlık değeri uygulanırken seviye tanımı bulunamadı.",
+                    Map.of("wolfUuid", dogId, "level", dogsLevel), null);
             return false;
         }
 
@@ -544,6 +555,10 @@ public class Dog {
 
         AttributeInstance wolfMaxHealth = wolf.getAttribute(RegistryUtils.maxHealth());
         if (wolfMaxHealth == null) {
+            MyDog.instance().getDiagnostics().errorRateLimited("dog-health-attribute-" + dogId, 60_000L,
+                    "DOG_MAX_HEALTH_ATTRIBUTE_MISSING",
+                    "Kurt varlığında maksimum sağlık niteliği bulunamadı.",
+                    Map.of("wolfUuid", dogId, "entityType", wolf.getType()), null);
             return false;
         }
 
@@ -612,6 +627,10 @@ public class Dog {
         LevelFactory.Level level = MyDog.instance().dogLevels.get(dogsLevel);
         if (level == null) {
             MyDog.instance().logDebug("Level object is null, returning!");
+            MyDog.instance().getDiagnostics().errorRateLimited("dog-damage-level-" + dogId, 60_000L,
+                    "DOG_DAMAGE_LEVEL_DEFINITION_MISSING",
+                    "Köpeğin hasar değeri uygulanırken seviye tanımı bulunamadı.",
+                    Map.of("wolfUuid", dogId, "level", dogsLevel), null);
             return false;
         }
 
@@ -622,6 +641,10 @@ public class Dog {
 
         AttributeInstance wolfDamage = wolf.getAttribute(RegistryUtils.attackDamage());
         if (wolfDamage == null) {
+            MyDog.instance().getDiagnostics().errorRateLimited("dog-damage-attribute-" + dogId, 60_000L,
+                    "DOG_ATTACK_ATTRIBUTE_MISSING",
+                    "Kurt varlığında saldırı hasarı niteliği bulunamadı.",
+                    Map.of("wolfUuid", dogId, "entityType", wolf.getType()), null);
             return false;
         }
         MyDog.instance().logDebug("Dog Damage Before: " + wolfDamage.getValue());
