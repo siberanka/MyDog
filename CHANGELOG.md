@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 1.3.0 - 2026-08-13
+
+- `DogSettings.NameDisplayMode` için `AUTO`, `PACKET_EVENTS` ve `DISPLAY_ENTITY` seçenekleri eklendi.
+- PacketEvents 2.13 sunucuda yüklüyse isimler gerçek sunucu varlığı oluşturmayan, yalnızca kurdu takip eden oyunculara gönderilen istemci taraflı sahte etiketlerle gösterilir.
+- PacketEvents eksik, hazır değil veya API uyumsuz olduğunda isim kaybı ve hata döngüsü oluşturmadan mevcut kendini onaran `TextDisplay` sistemine geçilir.
+- İsim takip işi TPS'ye göre 5/10/20 tick'e ölçeklenir; tur başına 128 etiket ve yaklaşık 1 ms yumuşak bütçeyle sınırlandırılır.
+- Paper Brigadier'ın eski Bukkit tamamlama listesini yeniden alfabetik sıralaması nedeniyle aşağı düşen `tümü`, PacketEvents yanıt katmanında yalnızca MyDog işlem kimliği doğrulandıktan sonra köpek kimliklerinin üstüne taşınır.
+
 ## 1.2.2 - 2026-08-13
 
 - Minecraft'ta bulunmayan eski `ENTITY_WOLF_HOWL` varsayılanının Leaf/Paper event zincirini kesmesi giderildi; ayar yedeklenerek `minecraft:entity.wolf.ambient` değerine taşınır.

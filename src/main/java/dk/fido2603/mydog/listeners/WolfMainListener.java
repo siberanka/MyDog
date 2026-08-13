@@ -20,6 +20,9 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.*;
 import org.bukkit.inventory.EquipmentSlot;
@@ -33,6 +36,21 @@ public class WolfMainListener implements Listener {
     public WolfMainListener(MyDog p) {
         this.plugin = p;
         this.healingService = new DogHealingService(p);
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        MyDog.getCompatibilityManager().resetNameDisplayViewer(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerRespawn(PlayerRespawnEvent event) {
+        MyDog.getCompatibilityManager().resetNameDisplayViewer(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        MyDog.getCompatibilityManager().resetNameDisplayViewer(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

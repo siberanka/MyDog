@@ -35,8 +35,9 @@ public final class CommandManager {
 
     private final MyDog plugin;
     private final DogHealingService healingService;
-    private CommandSettings settings = CommandSettings.defaultsOnly();
+    private volatile CommandSettings settings = CommandSettings.defaultsOnly();
     private Command registeredCommand;
+    private AutoCloseable tabCompletionOrderer;
 
     public CommandManager(MyDog plugin) {
         this.plugin = plugin;
@@ -48,6 +49,7 @@ public final class CommandManager {
         unregisterDynamicCommand(commandMap);
 
         settings = CommandSettings.load(config, message -> plugin.getLogger().warning(message));
+        initializeTabCompletionOrderer();
         String dynamicName;
         LinkedHashSet<String> aliases = new LinkedHashSet<>();
         if (settings.main().equals("köpek")) {
@@ -74,6 +76,7 @@ public final class CommandManager {
 
     public void close() {
         unregisterDynamicCommand(plugin.getServer().getCommandMap());
+        closeTabCompletionOrderer();
     }
 
     private void unregisterDynamicCommand(CommandMap commandMap) {
@@ -713,6 +716,52 @@ public final class CommandManager {
         StringUtil.copyPartialMatches(args[args.length - 1], candidates, completions);
         Collections.sort(completions);
         return completions;
+    }
+
+    private void initializeTabCompletionOrderer() {
+        if (tabCompletionOrderer != null) return;
+        org.bukkit.plugin.Plugin packetEvents = plugin.getServer().getPluginManager().getPlugin("packetevents");
+        if (packetEvents == null || !packetEvents.isEnabled()) return;
+        try {
+            tabCompletionOrderer = new PacketEventsTabCompletionOrderer(this::isAllSelectorCompletionRequest);
+        } catch (RuntimeException | LinkageError exception) {
+            plugin.getDiagnostics().errorRateLimited("tabcomplete-packetevents", 60_000L,
+                    "COMMAND_TAB_COMPLETION_ORDER_FALLBACK",
+                    "PacketEvents tab tamamlama sırası uygulanamadı; standart Brigadier sırası kullanılacak.",
+                    Map.of("packetEventsVersion", packetEvents.getPluginMeta().getVersion()), exception);
+        }
+    }
+
+    private void closeTabCompletionOrderer() {
+        if (tabCompletionOrderer == null) return;
+        try {
+            tabCompletionOrderer.close();
+        } catch (Exception exception) {
+            plugin.getDiagnostics().error("COMMAND_TAB_COMPLETION_ORDER_CLOSE_FAILED",
+                    "PacketEvents tab tamamlama dinleyicisi kapatılamadı.", Map.of(), exception);
+        } finally {
+            tabCompletionOrderer = null;
+        }
+    }
+
+    boolean isAllSelectorCompletionRequest(String input) {
+        return isAllSelectorCompletionRequest(input, settings);
+    }
+
+    static boolean isAllSelectorCompletionRequest(String input, CommandSettings currentSettings) {
+        if (input == null) return false;
+        String commandLine = input.startsWith("/") ? input.substring(1) : input;
+        int firstSpace = commandLine.indexOf(' ');
+        if (firstSpace <= 0) return false;
+        String root = normalize(commandLine.substring(0, firstSpace));
+        int namespace = root.indexOf(':');
+        if (namespace >= 0) root = root.substring(namespace + 1);
+        if (!root.equals(currentSettings.main()) && !currentSettings.aliases().contains(root)) return false;
+
+        String arguments = commandLine.substring(firstSpace + 1);
+        int secondSpace = arguments.indexOf(' ');
+        if (secondSpace <= 0 || arguments.substring(secondSpace + 1).contains(" ")) return false;
+        return supportsAll(currentSettings.action(arguments.substring(0, secondSpace)));
     }
 
     static boolean supportsAll(CommandSettings.Action action) {

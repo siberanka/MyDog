@@ -16,6 +16,7 @@ import dk.fido2603.mydog.managers.DogLimitSettings;
 import dk.fido2603.mydog.managers.HealingMaterialSettings;
 import dk.fido2603.mydog.managers.TeleportPolicy;
 import dk.fido2603.mydog.managers.SoundSettings;
+import dk.fido2603.mydog.managers.NameDisplaySettings;
 import dk.fido2603.mydog.diagnostics.DiagnosticManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
@@ -59,6 +60,7 @@ public class MyDog extends JavaPlugin {
     public boolean onlyShowNametagOnHover = false;
     public boolean showLevelsInNametag = true;
     public double nameDisplayHeight = 1.35D;
+    public NameDisplaySettings.Mode nameDisplayMode = NameDisplaySettings.DEFAULT_MODE;
 
     public boolean allowPlayerKillExp = true;
     public boolean allowNametagRename = true;
@@ -342,24 +344,33 @@ public class MyDog extends JavaPlugin {
         TeleportPolicy.Result teleportResult = TeleportPolicy.load(config);
         DogLimitSettings.Result limitResult = DogLimitSettings.load(config);
         SoundSettings.Result soundResult = SoundSettings.load(config);
+        NameDisplaySettings.Result nameDisplayResult = NameDisplaySettings.load(config);
         this.healingMaterials = healingResult.materials();
         this.teleportPolicy = teleportResult.policy();
         this.dogLimitSettings = limitResult.settings();
         this.levelUpSound = soundResult.soundKey();
+        this.nameDisplayMode = nameDisplayResult.mode();
         HealingMaterialSettings.write(config, healingMaterials);
         teleportPolicy.write(config);
         dogLimitSettings.write(config);
         SoundSettings.write(config, levelUpSound);
+        NameDisplaySettings.write(config, nameDisplayMode);
         if (healingResult.repaired() || teleportResult.repaired() || limitResult.repaired()
-                || soundResult.repaired()) {
+                || soundResult.repaired() || nameDisplayResult.repaired()) {
             try {
                 java.nio.file.Path backup = ConfigurationRepair.backupAndSave(this, config);
-                getLogger().warning("config.yml içindeki geçersiz iyileştirme, ışınlanma, limit veya ses girdileri "
+                getLogger().warning("config.yml içindeki geçersiz iyileştirme, ışınlanma, limit, ses veya isim gösterim girdileri "
                         + "düzeltildi" + (backup == null ? "." : "; yedek: " + backup.getFileName()));
                 if (soundResult.repaired()) {
                     getDiagnostics().warning("LEVEL_UP_SOUND_REPAIRED",
                             "Geçersiz veya kaldırılmış seviye atlama sesi güvenli varsayılanla değiştirildi.",
                             Map.of("configured", soundResult.suppliedValue(), "replacement", levelUpSound));
+                }
+                if (nameDisplayResult.repaired()) {
+                    getDiagnostics().warning("NAMETAG_MODE_REPAIRED",
+                            "Geçersiz isim gösterim modu güvenli varsayılanla değiştirildi.",
+                            Map.of("configured", nameDisplayResult.suppliedValue(),
+                                    "replacement", nameDisplayMode.name()));
                 }
             } catch (java.io.IOException exception) {
                 throw new IllegalStateException("config.yml güvenli biçimde düzeltilemedi", exception);
@@ -461,6 +472,7 @@ public class MyDog extends JavaPlugin {
         config.set("DogSettings.OnlyShowNametagOnHover", this.onlyShowNametagOnHover);
         config.set("DogSettings.ShowLevelsInNametag", this.showLevelsInNametag);
         config.set("DogSettings.NameDisplayHeight", this.nameDisplayHeight);
+        NameDisplaySettings.write(config, this.nameDisplayMode);
         config.set("DogSettings.AllowPlayerKillExp", this.allowPlayerKillExp);
         config.set("DogSettings.AllowNametagRename", this.allowNametagRename);
         config.set("DogSettings.DogNames", this.dogNames);

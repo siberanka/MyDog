@@ -140,7 +140,7 @@ Settings:
 
 MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kayıt sırasında MythicMobs etkin mobları, MCPets'in `AlmPet` işaretli petleri, Citizens/NPC işaretleri ve WildStacker'da birden fazla varlık içeren yığınlar reddedilir. Bu denetimler isteğe bağlı eklentilere sabit bağımlılık eklemeden, çalışma anındaki resmi API/işaretler üzerinden yapılır.
 
-ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa taban varlığın adı korunur ve görünür ad için MyDog'a ait, geçici bir `TextDisplay` kullanılır. Gösterim köpekle birlikte taşınır; köpek ölünce, özgür bırakılınca veya eklenti kapanınca temizlenir. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
+ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa taban varlığın adı korunur ve görünür ad için MyDog'a ait bağımsız isim etiketi kullanılır. PacketEvents varsa etiket yalnızca istemcide sahtedir; yoksa geçici bir `TextDisplay` olur. Gösterim köpekle birlikte taşınır; köpek ölünce, özgür bırakılınca veya eklenti kapanınca temizlenir. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
 
 `PlayerInteraction.LevelUpSound`, `minecraft:entity.wolf.ambient` gibi geçerli bir Vanilla registry anahtarı veya resource pack tarafından sağlanan `namespace:path` biçiminde bir ses kabul eder. Kaldırılmış/geçersiz Vanilla değerleri config yedeği alındıktan sonra güvenli varsayılana çevrilir; ses geri bildirimi XP ve seviye kaydını engellemez.
 
@@ -148,8 +148,17 @@ ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa taban varlığ
 
 ```yaml
 DogSettings:
+  # AUTO, PACKET_EVENTS veya DISPLAY_ENTITY
+  NameDisplayMode: AUTO
   NameDisplayHeight: 1.35
 ```
+
+`AUTO` (varsayılan), sunucuda PacketEvents yüklüyse köpek isimlerini istemci taraflı sahte
+etiket paketleriyle gösterir. Bu kip Bukkit dünyasına ek varlık eklemez; entity tick'i, çarpışma,
+kayıt veya sunucu entity-tracker maliyeti üretmez ve yalnızca kurdu zaten takip eden oyunculara
+hareket/değişiklik paketi yollar. PacketEvents yoksa, başlatılmamışsa ya da API uyumsuzsa mevcut
+kendini onaran `TextDisplay` sistemi otomatik olarak kullanılır. `DISPLAY_ENTITY` bu yedeği zorlar;
+`PACKET_EVENTS` paket kipini tercih eder fakat arızada isimleri kaybetmemek için yine güvenli yedeğe düşer.
 
 ## Hata ve uyumluluk tanılaması
 

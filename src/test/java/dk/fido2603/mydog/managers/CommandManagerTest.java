@@ -40,6 +40,17 @@ class CommandManagerTest {
         assertFalse(CommandManager.supportsAll(CommandSettings.Action.RENAME));
     }
 
+    @Test
+    void recognizesOnlyMyDogAllSelectorRequests() {
+        CommandSettings settings = CommandSettings.defaultsOnly();
+
+        assertTrue(CommandManager.isAllSelectorCompletionRequest("/köpek uyut ", settings));
+        assertTrue(CommandManager.isAllSelectorCompletionRequest("/mydog:köpek özgür 1", settings));
+        assertFalse(CommandManager.isAllSelectorCompletionRequest("/köpek adlandır ", settings));
+        assertFalse(CommandManager.isAllSelectorCompletionRequest("/başka uyut ", settings));
+        assertFalse(CommandManager.isAllSelectorCompletionRequest("/köpek uyut 1 fazla", settings));
+    }
+
     /** Mirrors Paper 26.x: key-based removal works, but entrySet iterator removal does not. */
     private static final class NoIteratorRemovalMap<K, V> extends AbstractMap<K, V> {
         private final Map<K, V> values = new HashMap<>();
