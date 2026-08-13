@@ -15,6 +15,7 @@ import dk.fido2603.mydog.managers.ConfigurationRepair;
 import dk.fido2603.mydog.managers.DogLimitSettings;
 import dk.fido2603.mydog.managers.HealingMaterialSettings;
 import dk.fido2603.mydog.managers.TeleportPolicy;
+import dk.fido2603.mydog.managers.SoundSettings;
 import dk.fido2603.mydog.diagnostics.DiagnosticManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
@@ -69,7 +70,7 @@ public class MyDog extends JavaPlugin {
     private boolean updateCheckEnabled = true;
     private int updateCheckIntervalHours = 6;
 
-    public String levelUpSound = "ENTITY_WOLF_HOWL";
+    public String levelUpSound = SoundSettings.DEFAULT_SOUND;
 
 	private static MyDog plugin;
     private static FileConfiguration config = null;
@@ -340,17 +341,26 @@ public class MyDog extends JavaPlugin {
         HealingMaterialSettings.Result healingResult = HealingMaterialSettings.load(config);
         TeleportPolicy.Result teleportResult = TeleportPolicy.load(config);
         DogLimitSettings.Result limitResult = DogLimitSettings.load(config);
+        SoundSettings.Result soundResult = SoundSettings.load(config);
         this.healingMaterials = healingResult.materials();
         this.teleportPolicy = teleportResult.policy();
         this.dogLimitSettings = limitResult.settings();
+        this.levelUpSound = soundResult.soundKey();
         HealingMaterialSettings.write(config, healingMaterials);
         teleportPolicy.write(config);
         dogLimitSettings.write(config);
-        if (healingResult.repaired() || teleportResult.repaired() || limitResult.repaired()) {
+        SoundSettings.write(config, levelUpSound);
+        if (healingResult.repaired() || teleportResult.repaired() || limitResult.repaired()
+                || soundResult.repaired()) {
             try {
                 java.nio.file.Path backup = ConfigurationRepair.backupAndSave(this, config);
-                getLogger().warning("config.yml içindeki geçersiz iyileştirme, ışınlanma veya limit girdileri "
+                getLogger().warning("config.yml içindeki geçersiz iyileştirme, ışınlanma, limit veya ses girdileri "
                         + "düzeltildi" + (backup == null ? "." : "; yedek: " + backup.getFileName()));
+                if (soundResult.repaired()) {
+                    getDiagnostics().warning("LEVEL_UP_SOUND_REPAIRED",
+                            "Geçersiz veya kaldırılmış seviye atlama sesi güvenli varsayılanla değiştirildi.",
+                            Map.of("configured", soundResult.suppliedValue(), "replacement", levelUpSound));
+                }
             } catch (java.io.IOException exception) {
                 throw new IllegalStateException("config.yml güvenli biçimde düzeltilemedi", exception);
             }
@@ -412,9 +422,6 @@ public class MyDog extends JavaPlugin {
             getLogger().warning("Geçerli seviye tanımı bulunamadı; güvenli varsayılanlar kullanılıyor.");
             loadDefaultLevels();
         }
-
-        // Sounds
-        this.levelUpSound = config.getString("PlayerInteraction.LevelUpSound", "ENTITY_WOLF_HOWL");
 
         commands.reloadConfiguration(config);
         dogManager.load();
@@ -478,7 +485,7 @@ public class MyDog extends JavaPlugin {
         }
 
         // Sounds; all user-facing text belongs to lang.yml.
-        config.set("PlayerInteraction.LevelUpSound", this.levelUpSound);
+        SoundSettings.write(config, this.levelUpSound);
         commands.writeConfiguration(config);
 
         saveConfig();

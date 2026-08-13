@@ -9,12 +9,10 @@ import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 import dk.fido2603.mydog.MyDog;
-import dk.fido2603.mydog.utils.RegistryUtils;
 import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.DyeColor;
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -459,16 +457,43 @@ public class DogManager {
         UUID ownerId = dog.getOwnerId();
         Player owner = plugin.getServer().getPlayer(ownerId);
         if (owner != null && owner.isOnline()) {
-            MyDog.getLanguageManager().send(owner, "pet.level-up",
-                    "dogName", Component.text(dog.getDogName(), dog.getDogColor()),
-                    "level", dog.getLevel());
+            try {
+                MyDog.getLanguageManager().send(owner, "pet.level-up",
+                        "dogName", Component.text(dog.getDogName(), dog.getDogColor()),
+                        "level", dog.getLevel());
+            } catch (RuntimeException | LinkageError exception) {
+                plugin.getDiagnostics().errorRateLimited("level-message-" + ownerId, 60_000L,
+                        "LEVEL_UP_MESSAGE_FAILED",
+                        "Seviye atlama mesajı gönderilemedi; seviye işlemi tamamlanmaya devam etti.",
+                        Map.of("wolfUuid", dog.getDogId(), "ownerUuid", ownerId, "level", dog.getLevel()),
+                        exception);
+            }
 
-            MyDog.getParticleUtils().newLevelUpParticle(plugin.getServer().getEntity(dog.getDogId()));
-            Sound sound = RegistryUtils.sound(plugin.levelUpSound);
-
-            owner.playSound(owner.getLocation(), sound, 3.0F, 1.0F);
+            try {
+                MyDog.getParticleUtils().newLevelUpParticle(plugin.getServer().getEntity(dog.getDogId()));
+            } catch (RuntimeException | LinkageError exception) {
+                plugin.getDiagnostics().errorRateLimited("level-particle-" + dog.getDogId(), 60_000L,
+                        "LEVEL_UP_PARTICLE_FAILED",
+                        "Seviye atlama partikülü gösterilemedi; seviye işlemi tamamlanmaya devam etti.",
+                        Map.of("wolfUuid", dog.getDogId(), "ownerUuid", ownerId, "level", dog.getLevel()),
+                        exception);
+            }
+            try {
+                owner.playSound(owner.getLocation(), plugin.levelUpSound, 3.0F, 1.0F);
+            } catch (RuntimeException | LinkageError exception) {
+                plugin.getDiagnostics().errorRateLimited("level-sound-" + ownerId, 60_000L,
+                        "LEVEL_UP_SOUND_PLAYBACK_FAILED",
+                        "Seviye atlama sesi çalınamadı; seviye işlemi tamamlanmaya devam etti.",
+                        Map.of("wolfUuid", dog.getDogId(), "ownerUuid", ownerId,
+                                "level", dog.getLevel(), "sound", plugin.levelUpSound), exception);
+            }
         }
-
-        dog.updateWolf();
+        try {
+            dog.updateWolf();
+        } catch (RuntimeException | LinkageError exception) {
+            plugin.getDiagnostics().error("LEVEL_UP_WOLF_UPDATE_FAILED",
+                    "Seviye sonrası kurt özellikleri güncellenemedi; XP ve seviye kaydı korundu.",
+                    Map.of("wolfUuid", dog.getDogId(), "ownerUuid", ownerId, "level", dog.getLevel()), exception);
+        }
     }
 }

@@ -123,7 +123,17 @@ public class DamageListener implements Listener {
                     Dog dog = MyDog.getDogManager().getDog(damageEvent.getDamager().getUniqueId());
                     if (dog == null) return;
                     plugin.logDebug("Giving " + dog.getDogName() + " " + gainedExp + " experience!");
-                    dog.giveExperience(gainedExp);
+                    try {
+                        dog.giveExperience(gainedExp);
+                    } catch (RuntimeException | LinkageError exception) {
+                        plugin.getDiagnostics().errorRateLimited("kill-exp-" + dog.getDogId(), 60_000L,
+                                "KILL_EXPERIENCE_FAILED",
+                                "Öldürme deneyimi işlenemedi; hata hasar event zincirinden izole edildi.",
+                                Map.of("wolfUuid", dog.getDogId(), "ownerUuid", dog.getOwnerId(),
+                                        "victimUuid", damageEvent.getEntity().getUniqueId(),
+                                        "victimType", damageEvent.getEntityType(), "experience", gainedExp),
+                                exception);
+                    }
                 }
             }
         }

@@ -454,7 +454,13 @@ public class Dog {
 
         if (levelBefore < level) {
             setLevel(level);
-            MyDog.getDogManager().handleNewLevel(this);
+            try {
+                MyDog.getDogManager().handleNewLevel(this);
+            } finally {
+                // XP/level state remains durable even when optional feedback or a fork API fails.
+                MyDog.getDogManager().saveTimed();
+            }
+            return;
         }
 
         MyDog.getDogManager().saveTimed();

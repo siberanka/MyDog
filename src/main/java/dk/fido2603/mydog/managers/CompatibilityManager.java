@@ -281,14 +281,16 @@ public final class CompatibilityManager {
                 Dog dog = MyDog.getDogManager().getDog(wolf.getUniqueId());
                 if (dog == null || !dog.setDogCustomName()) {
                     failedDogs++;
-                    plugin.getDiagnostics().warning("NAMETAG_STARTUP_APPLY_FAILED",
+                    plugin.getDiagnostics().warningRateLimited("nametag-scan-failed-" + wolf.getUniqueId(),
+                            WARNING_INTERVAL_MILLIS, "NAMETAG_STARTUP_APPLY_FAILED",
                             "Yüklü bir MyDog kurdunun isim etiketi başlangıçta uygulanamadı.",
                             Map.of("wolfUuid", wolf.getUniqueId(), "world", world.getKey(),
                                     "location", location(wolf.getLocation())));
                 }
             }
         }
-        plugin.getDiagnostics().info("NAMETAG_STARTUP_SCAN",
+        plugin.getDiagnostics().infoRateLimited("nametag-loaded-scan", 10 * 60_000L,
+                "NAMETAG_STARTUP_SCAN",
                 "Yüklü dünyalardaki MyDog isim etiketleri tarandı.",
                 Map.of("loadedDogs", loadedDogs, "failedDogs", failedDogs));
     }

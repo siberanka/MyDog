@@ -1,5 +1,12 @@
 # Değişiklik günlüğü
 
+## 1.2.2 - 2026-08-13
+
+- Minecraft'ta bulunmayan eski `ENTITY_WOLF_HOWL` varsayılanının Leaf/Paper event zincirini kesmesi giderildi; ayar yedeklenerek `minecraft:entity.wolf.ambient` değerine taşınır.
+- Vanilla sesleri registry üzerinden doğrulanır, eski enum biçimleri doğru anahtara çevrilir ve namespaced resource-pack sesleri korunur.
+- Seviye atlama mesajı, sesi, partikülü veya kurt güncellemesi hata verse bile XP/seviye kaydı ve hasar event'i yarıda bırakılmaz; beklenmeyen XP hataları WildStacker dâhil çağıran event zincirinden izole edilip `error.log` dosyasına yazılır.
+- Periyodik isim etiketi taramasının sağlıklı durumda her 30 saniyede bir tanılama kaydı üretmesi engellendi; özet en fazla 10 dakikada bir yazılır.
+
 ## 1.2.1 - 2026-08-13
 
 - `/köpek özgür tümü` eklendi; en çok 512 yüklü köpeği sahiplik doğrulamasıyla özgür bırakır.

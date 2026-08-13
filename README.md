@@ -142,6 +142,8 @@ MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kay
 
 ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa taban varlığın adı korunur ve görünür ad için MyDog'a ait, geçici bir `TextDisplay` kullanılır. Gösterim köpekle birlikte taşınır; köpek ölünce, özgür bırakılınca veya eklenti kapanınca temizlenir. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
 
+`PlayerInteraction.LevelUpSound`, `minecraft:entity.wolf.ambient` gibi geçerli bir Vanilla registry anahtarı veya resource pack tarafından sağlanan `namespace:path` biçiminde bir ses kabul eder. Kaldırılmış/geçersiz Vanilla değerleri config yedeği alındıktan sonra güvenli varsayılana çevrilir; ses geri bildirimi XP ve seviye kaydını engellemez.
+
 İsim etiketi model tarafından gizlenen taban varlığın yolcusu değildir; bağımsız olarak takip edilir. `OnlyShowNametagOnHover` açık olsa bile ModelEngine/BetterModel taban kurdu gizliyorsa istemcinin etiketi görebilmesi için görünür display yedeğine geçilir. Etiket yüksekliği model boyutuna göre `config.yml` içinden ayarlanabilir:
 
 ```yaml
