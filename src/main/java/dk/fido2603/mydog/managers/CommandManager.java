@@ -1,11 +1,13 @@
 package dk.fido2603.mydog.managers;
 
-import java.text.DecimalFormat;
-import java.util.*;
-
 import dk.fido2603.mydog.MyDog;
-
-import org.bukkit.ChatColor;
+import dk.fido2603.mydog.objects.Dog;
+import dk.fido2603.mydog.objects.LevelFactory.Level;
+import dk.fido2603.mydog.update.UpdateChecker;
+import dk.fido2603.mydog.utils.MessageUtils;
+import dk.fido2603.mydog.utils.RegistryUtils;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -15,1411 +17,503 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
 import org.bukkit.util.StringUtil;
 
-import dk.fido2603.mydog.objects.Dog;
-import dk.fido2603.mydog.objects.LevelFactory.Level;
-
-public class CommandManager {
-	private final MyDog plugin;
-
-	public CommandManager(MyDog p) {
-		this.plugin = p;
-	}
-
-	public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-		if (!plugin.isEnabled()) {
-			return false;
-		}
-
-		Player player = null;
-
-		if ((sender instanceof Player)) {
-			player = (Player) sender;
-		}
-
-		if ((cmd.getName().equalsIgnoreCase("mydog")) || (cmd.getName().equalsIgnoreCase("md")) || (cmd.getName().equalsIgnoreCase("dog"))
-				|| (cmd.getName().equalsIgnoreCase("dogs"))) {
-			if ((args.length == 0) && (player != null)) {
-				commandHelp(sender);
-				return true;
-			}
-
-			if (args.length == 0) {
-				return true;
-			}
-
-			String subCommand = args[0].toLowerCase();
-
-			switch (args.length) {
-			case 1:
-				switch (subCommand) {
-				case "reload":
-					if (player == null) {
-						plugin.reloadSettings();
-						this.plugin.log("Reloaded the configurations.");
-						return true;
-					}
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.reload"))) {
-						return false;
-					}
-					this.plugin.reloadSettings();
-					sender.sendMessage(ChatColor.YELLOW + this.plugin.getDescription().getFullName() + ":" + ChatColor.AQUA
-							+ " Reloaded the configurations.");
-					return true;
-
-				case "save":
-					if (player == null) {
-						plugin.saveSettings();
-						this.plugin.log("Saved the configurations.");
-						return true;
-					}
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.save"))) {
-						return false;
-					}
-					this.plugin.saveSettings();
-					sender.sendMessage(ChatColor.YELLOW + this.plugin.getDescription().getFullName() + ":" + ChatColor.AQUA
-							+ " Saved the configurations.");
-					return true;
-
-				case "help":
-					if (player == null)
-						return false;
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.help"))) {
-						return false;
-					}
-					commandList(sender);
-					return true;
-
-				case "dogs":
-				case "list":
-					if (player == null)
-						return false;
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.dogs"))) {
-						return false;
-					}
-					commandDogList(sender);
-					return true;
-
-				case "dead":
-					if (player == null)
-						return false;
-					if (!plugin.allowRevival || ((!player.isOp()) && (!MyDog.getPermissionsManager()
-							.hasPermission(player, "mydog.dead")))) {
-						return false;
-					}
-					commandDogDead(sender);
-					return true;
-
-				case "tradeaccept":
-					if (player == null)
-						return false;
-					if (((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.trade")))) {
-						return false;
-					}
-					commandTradeAccept(sender);
-					return true;
-
-				case "tradedeny":
-				case "tradedecline":
-					if (player == null)
-						return false;
-					if (((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.trade")))) {
-						return false;
-					}
-					commandTradeDeny(sender);
-					return true;
-
-				default:
-					sender.sendMessage(ChatColor.RED + "Not a MyDog Command! Check /mydog help");
-					return true;
-				}
-
-			case 2:
-				if (player == null)
-					return false;
-
-				switch (subCommand) {
-				case "putdown":
-				case "kill": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.putdown"))) {
-						return false;
-					}
-					int dogIdentifier;
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					commandDogPutdown(sender, dogIdentifier);
-					return true;
-				}
-
-				case "free":
-				case "setfree":
-				case "release": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.free"))) {
-						return false;
-					}
-					int dogIdentifier;
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					commandDogFree(sender, dogIdentifier);
-					return true;
-				}
-
-				case "stats":
-				case "info": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.stats"))) {
-						return false;
-					}
-					int dogIdentifier;
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					commandDogStats(sender, dogIdentifier);
-					return true;
-				}
-
-				case "comehere": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.comehere"))) {
-						return false;
-					}
-					int dogIdentifier;
-					if (args[1].equalsIgnoreCase("all")) {
-						dogIdentifier = -1;
-					} else {
-						try {
-							dogIdentifier = Integer.parseInt(args[1]);
-						} catch (NumberFormatException e) {
-							sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET
-									+ ChatColor.RED + "Please enter a valid ID! Check /mydog dogs");
-							return true;
-						}
-					}
-					commandDogComehere(sender, dogIdentifier);
-					return true;
-				}
-
-				case "sit": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.sit"))) {
-						return false;
-					}
-					int dogIdentifier;
-					if (args[1].equalsIgnoreCase("all")) {
-						dogIdentifier = -1;
-					} else {
-						try {
-							dogIdentifier = Integer.parseInt(args[1]);
-						} catch (NumberFormatException e) {
-							sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET
-									+ ChatColor.RED + "Please enter a valid ID! Check /mydog dogs");
-							return true;
-						}
-					}
-					commandDogStandSit(sender, dogIdentifier, true);
-					return true;
-				}
-
-				case "stand": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.sit"))) {
-						return false;
-					}
-					int dogIdentifier;
-					if (args[1].equalsIgnoreCase("all")) {
-						dogIdentifier = -1;
-					} else {
-						try {
-							dogIdentifier = Integer.parseInt(args[1]);
-						} catch (NumberFormatException e) {
-							sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET
-									+ ChatColor.RED + "Please enter a valid ID! Check /mydog dogs");
-							return true;
-						}
-					}
-					commandDogStandSit(sender, dogIdentifier, false);
-					return true;
-				}
-
-				case "attack": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.togglemode"))) {
-						return false;
-					}
-					int dogIdentifier;
-					if (args[1].equalsIgnoreCase("all")) {
-						dogIdentifier = -1;
-					} else {
-						try {
-							dogIdentifier = Integer.parseInt(args[1]);
-						} catch (NumberFormatException e) {
-							sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET
-									+ ChatColor.RED + "Please enter a valid ID! Check /mydog dogs");
-							return true;
-						}
-					}
-					commandDogDefendAttack(sender, dogIdentifier, true);
-					return true;
-				}
-
-				case "defend": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.togglemode"))) {
-						return false;
-					}
-					int dogIdentifier;
-					if (args[1].equalsIgnoreCase("all")) {
-						dogIdentifier = -1;
-					} else {
-						try {
-							dogIdentifier = Integer.parseInt(args[1]);
-						} catch (NumberFormatException e) {
-							sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET
-									+ ChatColor.RED + "Please enter a valid ID! Check /mydog dogs");
-							return true;
-						}
-					}
-					commandDogDefendAttack(sender, dogIdentifier, false);
-					return true;
-				}
-
-				case "revive": {
-					if (!plugin.allowRevival || ((!player.isOp()) && (!MyDog.getPermissionsManager()
-							.hasPermission(player, "mydog.revive")))) {
-						return false;
-					}
-					int dogIdentifier;
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					commandReviveDog(player, sender, dogIdentifier);
-					return true;
-				}
-
-				default:
-					sender.sendMessage(ChatColor.RED + "Not a MyDog Command! Check /mydog help");
-					return true;
-				}
-
-			case 3:
-				if (player == null)
-					return false;
-
-				switch (subCommand) {
-				case "editlevel":
-				case "setlevel": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.editlevel"))) {
-						return false;
-					}
-					int dogIdentifier;
-					int dogLevel;
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-						dogLevel = Integer.parseInt(args[2]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					commandEditLevel(sender, dogIdentifier, dogLevel);
-					return true;
-				}
-
-				case "setid":
-				case "changeid":
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.setid"))) {
-						return false;
-					}
-					commandDogSetId(sender, args);
-					return true;
-
-				case "rename":
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.rename"))) {
-						return false;
-					}
-					commandDogRename(sender, args);
-					return true;
-
-				case "trade": {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.trade"))) {
-						return false;
-					}
-					int dogIdentifier;
-					String recipientName = args[2];
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					Player recipient = plugin.getServer().getPlayer(recipientName);
-					if (recipient == null) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Could not find a player with that name!");
-						return true;
-					}
-					if (recipient.getUniqueId().equals(((Player) sender).getUniqueId())) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "You cannot send a trade request to yourself!");
-						return true;
-					}
-					commandTrade(sender, dogIdentifier, recipient, 0.0D);
-					return true;
-				}
-
-				default:
-					sender.sendMessage(ChatColor.RED + "Not a MyDog Command! Check /mydog help");
-					return true;
-				}
-
-			case 4:
-				if (player == null)
-					return false;
-
-				if (subCommand.equals("trade")) {
-					if ((!player.isOp()) && (!MyDog.getPermissionsManager().hasPermission(player, "mydog.trade"))) {
-						return false;
-					}
-					int dogIdentifier;
-					String recipientName = args[2];
-					double price;
-					try {
-						dogIdentifier = Integer.parseInt(args[1]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid ID! Check /mydog dogs");
-						return true;
-					}
-					try {
-						price = Double.parseDouble(args[3]);
-					} catch (NumberFormatException e) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid price!");
-						return true;
-					}
-					if (price < 0.0D) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Please enter a valid price!");
-						return true;
-					}
-					Player recipient = plugin.getServer().getPlayer(recipientName);
-					if (recipient == null) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "Could not find a player with that name!");
-						return true;
-					}
-					if (recipient.getUniqueId().equals(((Player) sender).getUniqueId())) {
-						sender.sendMessage(
-								ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-										+ "You cannot send a trade request to yourself!");
-						return true;
-					}
-					commandTrade(sender, dogIdentifier, recipient, price);
-					return true;
-				} else {
-					sender.sendMessage(ChatColor.RED + "Not a MyDog Command! Check /mydog help");
-					return true;
-				}
-
-			default:
-				sender.sendMessage(ChatColor.RED + "Too many arguments! Check /mydog help");
-				return true;
-			}
-		}
-		return true;
-	}
-
-	private boolean commandHelp(CommandSender sender) {
-		sender.sendMessage(ChatColor.YELLOW + "---------------- " + plugin.getDescription().getFullName() + " ----------------");
-		sender.sendMessage(ChatColor.AQUA + "By HeroGamers (Fido2603)");
-		sender.sendMessage(ChatColor.AQUA + "");
-		int dogsOwned = MyDog.getDogManager().dogsOwned((Player) sender);
-		String dogs = " dogs!";
-		if (dogsOwned == 1) {
-			dogs = " dog!";
-		}
-		sender.sendMessage(ChatColor.AQUA + "You currently own " + ChatColor.WHITE + dogsOwned + ChatColor.AQUA + dogs);
-		sender.sendMessage(ChatColor.AQUA + "");
-		sender.sendMessage(ChatColor.AQUA + "Use " + ChatColor.WHITE + "/mydog help" + ChatColor.AQUA + " for a list of commands!");
-
-		return true;
-	}
-
-	private boolean commandList(CommandSender sender) {
-		sender.sendMessage(ChatColor.YELLOW + "---------------- " + this.plugin.getDescription().getFullName() + " ----------------");
-		sender.sendMessage(ChatColor.AQUA + "/mydog" + ChatColor.WHITE + " - Basic info");
-		if (sender instanceof Player) {
-			Player player = (Player) sender;
-
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.help"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog help" + ChatColor.WHITE + " - This command");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.reload"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog reload" + ChatColor.WHITE + " - Reloads the MyDog system");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.save"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog save" + ChatColor.WHITE + " - Saves the current changes to the MyDog system");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.dogs"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog list" + ChatColor.WHITE + " - View a list with your current Dogs");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.putdown"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog putdown <id>" + ChatColor.WHITE + " - Kills a dog you own");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.free"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog release <id>" + ChatColor.WHITE + " - Set one of your Dogs free!");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.comehere"))) {
-				sender.sendMessage(
-						ChatColor.AQUA + "/mydog comehere <id>" + ChatColor.WHITE + " - Forces your Dog to teleport to your location");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.sit"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog sit <id | all>" + ChatColor.WHITE
-						+ " - Tells your dog(s) to sit and keep their position(s)");
-				sender.sendMessage(
-						ChatColor.AQUA + "/mydog stand <id | all>" + ChatColor.WHITE + " - Tells your dog(s) to stand up and roam free");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.togglemode"))) {
-				sender.sendMessage(
-						ChatColor.AQUA + "/mydog attack <id | all>" + ChatColor.WHITE + " - Tells your dog(s) to attack any mobs nearby");
-				sender.sendMessage(ChatColor.AQUA + "/mydog defend <id | all>" + ChatColor.WHITE + " - Tells your dog(s) to defend you");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.trade"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog trade <id> <player> [price]" + ChatColor.WHITE
-						+ " - Send a trade request to another player");
-				sender.sendMessage(ChatColor.AQUA + "/mydog tradeaccept" + ChatColor.WHITE + " - Accept a trade");
-				sender.sendMessage(ChatColor.AQUA + "/mydog tradedecline" + ChatColor.WHITE + " - Decline a trade");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.stats"))) {
-				sender.sendMessage(
-						ChatColor.AQUA + "/mydog info <id>" + ChatColor.WHITE + " - Gets stats and other info about a Dog you own");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.rename"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog rename <id> <name>" + ChatColor.WHITE + " - Renames a Dog you own");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.setid"))) {
-				sender.sendMessage(
-						ChatColor.AQUA + "/mydog setid <id> <newid>" + ChatColor.WHITE + " - Assigns a custom ID to a Dog you own");
-			}
-			if ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.editlevel"))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog setlevel <id> <level>" + ChatColor.WHITE + " - Sets a dog's level");
-			}
-			if (plugin.allowRevival && ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.dead")))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog dead" + ChatColor.WHITE + " - List of Dogs that have gone to another world");
-			}
-			if (plugin.allowRevival && ((sender.isOp()) || (MyDog.getPermissionsManager().hasPermission(player, "mydog.revive")))) {
-				sender.sendMessage(ChatColor.AQUA + "/mydog revive <id>" + ChatColor.WHITE + " - Resurrects a Dog for a fee");
-			}
-		}
-
-		return true;
-	}
-
-	private boolean commandDogList(CommandSender sender) {
-		// Sort the dogs after their ID (identifier)
-		TreeMap<Integer, Dog> dogsSorted = new TreeMap<>();
-		for (Dog dog : MyDog.getDogManager().getAliveDogs(((Player) sender).getUniqueId())) {
-			dogsSorted.put(dog.getIdentifier(), dog);
-		}
-		DecimalFormat df = new DecimalFormat("#.#");
-
-		sender.sendMessage(ChatColor.YELLOW + "---------------- " + this.plugin.getDescription().getFullName() + " ----------------");
-		for (Map.Entry<Integer, Dog> entry : dogsSorted.entrySet()) {
-			Wolf wolf = (Wolf) plugin.getServer().getEntity(entry.getValue().getDogId());
-			String healthString = "";
-			if (wolf != null) {
-				double health = wolf.getHealth();
-				AttributeInstance maxHealthInstance = wolf.getAttribute(Attribute.GENERIC_MAX_HEALTH);
-				double maxHealth;
-				if (maxHealthInstance != null) {
-					maxHealth = maxHealthInstance.getValue();
-				} else {
-					maxHealth = health;
-				}
-				healthString = " " + ChatColor.BLUE + "(HP: " + df.format(health) + "/" + df.format(maxHealth) + ")";
-			}
-
-			sender.sendMessage(
-					ChatColor.AQUA + "#" + entry.getValue().getIdentifier() + ChatColor.WHITE + " - " + ChatColor.AQUA + entry.getValue()
-							.getDogName() + healthString);
-		}
-		return true;
-	}
-
-	private boolean commandDogDead(CommandSender sender) {
-		// Sort the dogs after their ID (identifier)
-		TreeMap<Integer, Dog> dogsSorted = new TreeMap<>();
-		for (Dog dog : MyDog.getDogManager().getDeadDogs(((Player) sender).getUniqueId())) {
-			dogsSorted.put(dog.getIdentifier(), dog);
-		}
-
-		sender.sendMessage(ChatColor.YELLOW + "---------------- " + this.plugin.getDescription().getFullName() + " ----------------");
-		for (Map.Entry<Integer, Dog> entry : dogsSorted.entrySet()) {
-			sender.sendMessage(
-					ChatColor.AQUA + "#" + entry.getValue().getIdentifier() + ChatColor.WHITE + " - " + ChatColor.AQUA + entry.getValue()
-							.getDogName() + ChatColor.WHITE + " LVL " + entry.getValue().getLevel() + " " + ChatColor.GREEN + " $"
-							+ entry.getValue().getRevivalPrice());
-		}
-		return true;
-	}
-
-	private boolean commandDogRename(CommandSender sender, String[] args) {
-		int dogIdentifier;
-		try {
-			dogIdentifier = Integer.parseInt(args[1]);
-		} catch (NumberFormatException e) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Please enter a valid ID! Check /mydog dogs");
-			return false;
-		}
-
-		StringBuilder name = new StringBuilder(args[2]);
-
-		for (int i = 3; i < args.length; i++) {
-			name.append(" ").append(args[i]);
-		}
-
-		Dog dog = MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId());
-		if (dog == null) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Could not find a Dog with that ID! Check /mydog dogs");
-			return false;
-		}
-
-		if ((name.length() == 0) || name.length() > 16) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Please choose a name between 1 and 16 characters for your Dog!");
-			return false;
-		}
-
-		if (!dog.setDogName(name.toString())) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "An error occured! Could not set Dog name!");
-			return false;
-		}
-
-		sender.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA
-				+ "From now on, I will call you " + dog.getDogColor() + dog.getDogName() + ChatColor.RESET + ChatColor.AQUA + "!");
-
-		return true;
-	}
-
-	private boolean commandDogSetId(CommandSender sender, String[] args) {
-		int dogIdentifier;
-		try {
-			dogIdentifier = Integer.parseInt(args[1]);
-		} catch (NumberFormatException e) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Invalid ID! Type /mydog dogs to find the ID.");
-			return false;
-		}
-		String new_id = args[2];
-
-		Dog dog = MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId());
-		if (dog == null) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Could not find a Dog with that ID! Check /mydog dogs");
-			return false;
-		}
-
-		if (new_id.isEmpty() || new_id.length() > 10) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Please choose an identifier between 1 and 10 figures for your Dog!");
-			return false;
-		}
-
-		int id;
-		try {
-			id = Integer.parseInt(new_id);
-		} catch (NumberFormatException e) {
-			plugin.logDebug("Error while trying to format ID from string: " + e);
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Your Dog's identifier can only consist of numbers!");
-			return false;
-		}
-
-		if (!MyDog.getDogManager().setNewId(dog, id)) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "An error occurred! Could not set new Dog ID!");
-			return false;
-		}
-
-		sender.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA
-				+ "New Dog ID successfully set!");
-
-		return true;
-	}
-
-	private boolean commandDogPutdown(CommandSender sender, int dogIdentifier) {
-		Dog dog = MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId());
-		if (dog == null) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Could not find a Dog with that ID! Check /mydog dogs");
-			return false;
-		}
-
-		Wolf wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-
-		if (wolf == null) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Aww bonkers! Seems like your Dog cannot be found... Is it loaded?");
-			return false;
-		}
-
-		sender.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA
-				+ "I'm sorry my friend...");
-		wolf.setHealth(0);
-
-		return true;
-	}
-
-	private boolean commandDogFree(CommandSender sender, int dogIdentifier) {
-		Dog dog = MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId());
-
-		if (dog == null) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Could not find a Dog with that ID! Check /mydog dogs");
-			return false;
-		}
-
-		sender.sendMessage(ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA
-				+ "It was great having you here, " + dog.getDogColor() + dog.getDogName() + ChatColor.RESET + ChatColor.AQUA + "...");
-
-		Wolf wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-
-		if (wolf != null) {
-			wolf.setCustomName("");
-			wolf.setCustomNameVisible(false);
-			if (wolf.isSitting()) {
-				wolf.setSitting(false);
-			}
-			wolf.setTamed(false);
-		}
-
-		MyDog.getDogManager().removeDog(dog.getDogId());
-
-		return true;
-	}
-
-	private boolean commandDogDefendAttack(CommandSender sender, int dogIdentifier, boolean toAttack) {
-		List<Dog> dogs = new ArrayList<>();
-
-		String mode = "Defend me";
-		if (toAttack) {
-			mode = "Attack";
-		}
-
-		if (dogIdentifier == -1) {
-			dogs = MyDog.getDogManager().getAliveDogs(((Player) sender).getUniqueId());
-			sender.sendMessage(
-					ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA + mode
-							+ ", my dogs!");
-		} else {
-			dogs.add(MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId()));
-			if (dogs.get(0) != null) {
-				sender.sendMessage(
-						ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA + mode
-								+ ", " + dogs.get(0).getDogColor() + dogs.get(0).getDogName() + ChatColor.RESET + ChatColor.AQUA + "!");
-			}
-		}
-
-		for (Dog dog : dogs) {
-			if (dog == null) {
-				sender.sendMessage(
-						ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-								+ "Could not find a Dog with that ID! Check /mydog dogs");
-				return false;
-			}
-
-			dog.setAngryMode(toAttack);
-		}
-
-		return true;
-	}
-
-	private boolean commandDogStandSit(CommandSender sender, int dogIdentifier, boolean toSit) {
-		List<Dog> dogs = new ArrayList<>();
-
-		String mode = "Stand";
-		if (toSit) {
-			mode = "Sit";
-		}
-
-		if (dogIdentifier == -1) {
-			dogs = MyDog.getDogManager().getAliveDogs(((Player) sender).getUniqueId());
-			sender.sendMessage(
-					ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA + mode
-							+ ", my dogs!");
-		} else {
-			dogs.add(MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId()));
-			if (dogs.get(0) != null) {
-				sender.sendMessage(
-						ChatColor.AQUA + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.AQUA + mode
-								+ ", " + dogs.get(0).getDogColor() + dogs.get(0).getDogName() + ChatColor.RESET + ChatColor.AQUA + "!");
-			}
-		}
-
-		for (Dog dog : dogs) {
-			if (dog == null) {
-				sender.sendMessage(
-						ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-								+ "Could not find a Dog with that ID! Check /mydog dogs");
-				return false;
-			}
-
-			dog.sit(toSit);
-		}
-
-		return true;
-	}
-
-	private boolean commandDogStats(CommandSender sender, int dogIdentifier) {
-		Dog dog = MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId());
-		if (dog == null) {
-			sender.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-					+ "Could not find a Dog with that ID! Check /mydog dogs");
-			return false;
-		}
-
-		Wolf wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-		DecimalFormat df = new DecimalFormat("#.#");
-
-		sender.sendMessage(ChatColor.YELLOW + "---------------- " + this.plugin.getDescription().getFullName() + " ----------------");
-
-		sender.sendMessage(ChatColor.AQUA + "Name: " + dog.getDogColor() + dog.getDogName());
-
-		if (plugin.useLevels) {
-			sender.sendMessage(ChatColor.AQUA + "Level: " + ChatColor.WHITE + dog.getLevel());
-
-			// Calculate and make experience string
-			String experienceString;
-			double exp = dog.getExperience();
-			double maxExp = 0;
-
-			Map<Integer, Level> levels = plugin.dogLevels;
-
-			for (Map.Entry<Integer, Level> levelSet : levels.entrySet()) {
-				int levelInt = levelSet.getKey();
-				int levelExp = levelSet.getValue().exp;
-
-				// If experience is under the experience needed to level up
-				if (exp < levelExp) {
-					// If there is a level under the current one, check if the exp is over or equals to the value of that levelup
-					if (levels.containsKey((levelInt - 1)) && exp >= levels.get((levelInt - 1)).exp) {
-						maxExp = levelExp;
-						break;
-					}
-					// Exp is under needed, and there is no level under. Lowest level found. User is at lowest level then
-
-					maxExp = levelExp;
-					break;
-				} else if (exp > levelExp && !levels.containsKey((levelInt + 1))) // Highest level
-				{
-					if (levels.get((levelInt - 1)) == null) {
-						plugin.logDebug("Something went wrong! Last level, there is no level under! Return!");
-						return false;
-					}
-					maxExp = levelExp;
-				}
-			}
-
-			plugin.logDebug("Exp: " + exp + " - MaxExp: " + maxExp);
-			if (maxExp != 0) {
-				double percent = (exp / maxExp) * 100;
-				plugin.logDebug("Current percent: " + percent);
-
-				experienceString =
-						calculatePercentString(percent) + ChatColor.AQUA + "" + ChatColor.BOLD + " [" + ChatColor.DARK_AQUA + df.format(exp)
-								+ ChatColor.AQUA + "" + ChatColor.BOLD + "/" + ChatColor.RESET + ChatColor.AQUA + df.format(maxExp)
-								+ ChatColor.AQUA + "" + ChatColor.BOLD + "]";
-				sender.sendMessage(ChatColor.AQUA + "Experience: " + experienceString);
-			}
-		}
-
-		if (wolf != null) {
-			// Health graphics
-			double health = wolf.getHealth();
-			AttributeInstance maxHealthInstance = wolf.getAttribute(Attribute.GENERIC_MAX_HEALTH);
-			double maxHealth;
-			if (maxHealthInstance != null) {
-				maxHealth = maxHealthInstance.getValue();
-			} else {
-				maxHealth = health;
-			}
-
-			double percent = (health / maxHealth) * 100;
-
-			String healthString = calculatePercentString(percent);
-
-			sender.sendMessage(
-					ChatColor.AQUA + "Health: " + healthString + ChatColor.AQUA + "" + ChatColor.BOLD + " [" + ChatColor.DARK_AQUA
-							+ df.format(health) + ChatColor.AQUA + "" + ChatColor.BOLD + "/" + ChatColor.RESET + ChatColor.AQUA + df.format(
-							maxHealth) + ChatColor.AQUA + "" + ChatColor.BOLD + "]");
-
-			AttributeInstance attackDamage = wolf.getAttribute(Attribute.GENERIC_ATTACK_DAMAGE);
-			sender.sendMessage(
-					ChatColor.AQUA + "Damage: " + ChatColor.WHITE + (attackDamage != null ? attackDamage.getValue() : 0) + " HP");
-		}
-
-		Location dogLoc = dog.getDogLocation();
-		if (dogLoc != null) {
-			sender.sendMessage(
-					ChatColor.AQUA + "Last Seen at: " + ChatColor.DARK_AQUA + "World: " + ChatColor.WHITE + (dogLoc.getWorld() != null ?
-							dogLoc.getWorld().getName() :
-							"Unknown World") + ChatColor.DARK_AQUA + " X: " + ChatColor.WHITE + df.format(dogLoc.getX())
-							+ ChatColor.DARK_AQUA + " Y: " + ChatColor.WHITE + df.format(dogLoc.getY()) + ChatColor.DARK_AQUA + " Z: "
-							+ ChatColor.WHITE + df.format(dogLoc.getZ()));
-		}
-
-		return true;
-	}
-
-	private String calculatePercentString(double percent) {
-		String percentString = "==========";
-
-		if (percent >= 10.0 && percent < 19.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "=" + ChatColor.AQUA + "=========";
-		} else if (percent >= 20.0 && percent < 29.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "==" + ChatColor.AQUA + "========";
-		} else if (percent >= 30.0 && percent < 39.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "===" + ChatColor.AQUA + "=======";
-		} else if (percent >= 40.0 && percent < 49.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "====" + ChatColor.AQUA + "=====";
-		} else if (percent >= 50.0 && percent < 59.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "=====" + ChatColor.AQUA + "=====";
-		} else if (percent >= 60.0 && percent < 69.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "======" + ChatColor.AQUA + "====";
-		} else if (percent >= 70.0 && percent < 79.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "=======" + ChatColor.AQUA + "===";
-		} else if (percent >= 80.0 && percent < 89.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "========" + ChatColor.AQUA + "==";
-		} else if (percent >= 90.0 && percent < 99.9) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "=========" + ChatColor.AQUA + "=";
-		} else if (percent >= 100.0) {
-			percentString = ChatColor.DARK_AQUA + "" + ChatColor.BOLD + "==========";
-		}
-
-		return ChatColor.AQUA + "" + ChatColor.BOLD + "[" + percentString + ChatColor.AQUA + "" + ChatColor.BOLD + "]";
-	}
-
-	private boolean commandReviveDog(Player player, CommandSender sender, int dogIdentifier) {
-		List<Dog> dogs = MyDog.getDogManager().getDeadDogs(player.getUniqueId());
-		Dog deadDog = null;
-		for (Dog dog : dogs) {
-			if (dog.getIdentifier() == dogIdentifier) {
-				deadDog = dog;
-				break;
-			}
-		}
-		if (deadDog == null) {
-			sender.sendMessage(ChatColor.RED + "You don't have a dead dog with that ID.");
-			return false;
-		}
-
-		int revivalPrice = deadDog.getRevivalPrice();
-		if (!plugin.revivalUsingPlayerExp) {
-			if (MyDog.getEconomy() != null) {
-				if (!MyDog.getEconomy().has(player, revivalPrice)) {
-					sender.sendMessage(ChatColor.RED + "You don't have enough funds to resurrect the dog.");
-					return false;
-				}
-				MyDog.getEconomy().withdrawPlayer(player, revivalPrice);
-			}
-		} else {
-			if (player.getLevel() < revivalPrice) {
-				sender.sendMessage(
-						ChatColor.RED + "You don't have enough power to resurrect the dog. You need " + ChatColor.GOLD + (revivalPrice
-								- player.getLevel()) + ChatColor.RED + " more levels!");
-				return false;
-			}
-			player.setLevel(player.getLevel() - revivalPrice);
-		}
-
-		Wolf wolf = player.getWorld().spawn(player.getLocation(), Wolf.class);
-		wolf.setOwner(player);
-		wolf.setSitting(true);
-		wolf.setTamed(true);
-
-		deadDog.setUUID(wolf.getUniqueId());
-		deadDog.setDead(false);
-		deadDog.updateWolf();
-
-		sender.sendMessage(ChatColor.GREEN + "Your dog has been resurrected.");
-		return true;
-	}
-
-	private boolean commandDogComehere(CommandSender sender, int dogIdentifier) {
-		List<Dog> dogs = new ArrayList<>();
-
-		if (dogIdentifier == -1) {
-			dogs = MyDog.getDogManager().getAliveDogs(((Player) sender).getUniqueId());
-		} else {
-			dogs.add(MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId()));
-		}
-
-		for (Dog dog : dogs) {
-			if (dog == null) {
-				sender.sendMessage(
-						ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-								+ "Could not find a Dog with that ID! Check /mydog dogs");
-				return false;
-			}
-
-			Wolf wolf = null;
-
-			Location dogLocation = dog.getDogLocation();
-			boolean useLocation = false;
-			if (dogLocation == null) {
-				wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-				if (wolf == null) {
-					sender.sendMessage(
-							ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-									+ "Aww bonkers! Seems like your Dog cannot be found... Sorry about that!");
-					return false;
-				}
-			} else {
-				if (dogLocation.getChunk().load(false)) {
-					plugin.logDebug("Loaded the chunk sucessfully, no generate!");
-				} else if (dogLocation.getChunk().load(true)) {
-					plugin.logDebug("Loaded the chunk sucessfully, generated!");
-				} else {
-					sender.sendMessage(
-							ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-									+ "Aww bonkers! Seems like your Dog is at a location that cannot be loaded right now!");
-					return false;
-				}
-				useLocation = true;
-			}
-
-			wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-
-			if (wolf == null) {
-				sender.sendMessage(
-						ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED
-								+ "Aww bonkers! Seems like your Dog cannot be found...");
-				plugin.logDebug("Could not find Dog, even though chunks should be loaded...");
-				return false;
-			}
-
-			Location playerLoc = ((Player) sender).getLocation();
-			wolf.teleport(playerLoc);
-			wolf.setSitting(false);
-
-			String comehereString = plugin.commandComehereString.replace("{chatPrefix}", plugin.getChatPrefix())
-					.replace("{dogNameColor}", "&" + dog.getDogColor().getChar())
-					.replace("{dogName}", dog.getDogName());
-			sender.sendMessage(ChatColor.translateAlternateColorCodes('&', comehereString));
-		/*sender.sendMessage(ChatColor.GOLD + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET +
-				ChatColor.GOLD + "Come here! Good doggo, " + dog.getDogName() + "!");*/
-
-			dog.updateWolf();
-
-			if (useLocation) {
-				dogLocation.getChunk().unload(true);
-				plugin.logDebug("Unloaded the chunk sucessfully!");
-			}
-		}
-
-		return true;
-	}
-
-	private boolean commandTradeAccept(CommandSender sender) {
-		if (!(sender instanceof Player)) {
-			return false;
-		}
-		Player player = ((Player) sender);
-
-		DogManager dogManager = MyDog.getDogManager();
-		if (!dogManager.hasTrade(player.getUniqueId())) {
-			sender.sendMessage(ChatColor.GOLD + "You don't have any pending trades!");
-			return false;
-		}
-
-		double tradePrice = dogManager.getTradePrice(player.getUniqueId());
-		if (tradePrice > 0.0D) {
-			if (MyDog.getEconomy() == null) {
-				sender.sendMessage(ChatColor.GOLD + "No economy provider found, you cannot trade dogs for cash!");
-				return false;
-			}
-
-			if (!MyDog.getEconomy().has(player, tradePrice)) {
-				sender.sendMessage(ChatColor.GOLD + "You don't have enough money to trade for that dog!");
-				return false;
-			}
-		}
-
-		if (!dogManager.canTameMoreDogs(player)) {
-			sender.sendMessage(ChatColor.GOLD + "You cannot own any more dogs!");
-			return false;
-		}
-
-		Dog dog = dogManager.getTradeDog(player.getUniqueId());
-		Wolf wolf = null;
-
-		if (dog != null) {
-			wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-		}
-
-		if (wolf == null || !wolf.isValid() || wolf.isDead()) {
-			sender.sendMessage(ChatColor.GOLD + "The dog you are trying to accept cannot be found! Is it dead?");
-			return false;
-		}
-
-		dogManager.acceptTrade(player);
-		sender.sendMessage(ChatColor.GOLD + "You successfully accepted the trade request!");
-		Player tradeSender = plugin.getServer().getPlayer(dog.getOwnerId());
-		if (tradeSender != null) {
-			tradeSender.sendMessage(ChatColor.GOLD + "Dog trade request got accepted by recipient!");
-		}
-		return true;
-	}
-
-	private boolean commandTradeDeny(CommandSender sender) {
-		if (!(sender instanceof Player)) {
-			return false;
-		}
-		Player player = ((Player) sender);
-
-		DogManager dogManager = MyDog.getDogManager();
-		if (!dogManager.hasTrade(player.getUniqueId())) {
-			sender.sendMessage(ChatColor.GOLD + "You don't have any pending trades!");
-			return false;
-		}
-
-		Dog dog = dogManager.getTradeDog(player.getUniqueId());
-
-		dogManager.denyTrade(player);
-		sender.sendMessage(ChatColor.GOLD + "You successfully denied the trade request!");
-		if (dog != null) {
-			Player tradeSender = plugin.getServer().getPlayer(dog.getOwnerId());
-			if (tradeSender != null) {
-				tradeSender.sendMessage(ChatColor.GOLD + "Dog trade request got denied by recipient!");
-			}
-		}
-		return true;
-	}
-
-	private boolean commandTrade(CommandSender sender, int dogIdentifier, Player receiver, double price) {
-		DogManager dogManager = MyDog.getDogManager();
-
-		Dog dog = dogManager.getDog(dogIdentifier, ((Player) sender).getUniqueId());
-		if (dog == null) {
-			sender.sendMessage(ChatColor.GOLD + "Could not find a dog with this ID!");
-			return false;
-		}
-		if (dog.isDead()) {
-			sender.sendMessage(ChatColor.GOLD + "You cannot trade dead dogs!");
-			return false;
-		}
-
-		if (price > 0.0D) {
-			if (MyDog.getEconomy() == null) {
-				sender.sendMessage(ChatColor.GOLD + "No economy provider found, you cannot trade dogs for cash!");
-				return false;
-			}
-
-			if (!MyDog.getEconomy().has(receiver, price)) {
-				sender.sendMessage(ChatColor.GOLD + "It doesn't look like the receiver will be able to.. afford that..");
-				return false;
-			}
-		}
-
-		if (dogManager.hasTrade(receiver.getUniqueId())) {
-			sender.sendMessage(ChatColor.GOLD + "The receiver already has a trade pending!");
-			return false;
-		}
-
-		if (!receiver.isOp() && !MyDog.getPermissionsManager().hasPermission(receiver, "mydog.trade")) {
-			sender.sendMessage(ChatColor.GOLD + "The receiver doesn't have permissions to trade!");
-			return false;
-		}
-
-		if (!dogManager.canTameMoreDogs(receiver)) {
-			sender.sendMessage(ChatColor.GOLD + "The receiver has reached their dog limit!");
-			return false;
-		}
-
-		if (dogManager.handleNewTrade(dog, receiver, price)) {
-			DecimalFormat df = new DecimalFormat("#.#");
-			receiver.sendMessage(
-					ChatColor.GOLD + "You have received a dog trade request from " + ChatColor.AQUA + ((Player) sender).getDisplayName()
-							+ ChatColor.GOLD + "!\n" + ChatColor.AQUA + ((Player) sender).getDisplayName() + ChatColor.GOLD
-							+ " is offering " + dog.getDogColor() + dog.getDogName() + ChatColor.GOLD + (plugin.useLevels ?
-							(" (" + ChatColor.AQUA + "Level " + dog.getLevel() + ChatColor.GOLD + ")") :
-							"") + " for " + ChatColor.AQUA + (price > 0.0D ? (df.format(price) + "$") : "free") + ChatColor.GOLD + "!\n\n"
-							+ ChatColor.GOLD + "Accept the trade request with " + ChatColor.AQUA + "/md tradeaccept\n" + ChatColor.GOLD
-							+ "Decline the trade request with " + ChatColor.AQUA + "/md tradedecline\n" + ChatColor.GOLD
-							+ "Request expires in 30 seconds!");
-			sender.sendMessage(ChatColor.GOLD + "Trade request successfully sent!");
-		}
-		return true;
-	}
-
-	private boolean commandEditLevel(CommandSender sender, int dogIdentifier, int dogLevel) {
-		Dog dog = MyDog.getDogManager().getDog(dogIdentifier, ((Player) sender).getUniqueId());
-		if (dog == null) {
-			sender.sendMessage(ChatColor.GOLD + "Could not find a dog with this ID!");
-			return false;
-		}
-		if (dogLevel < 1 || dogLevel > 100) {
-			sender.sendMessage(ChatColor.GOLD + "Level must be between 0 and 100!");
-		}
-		dog.setLevel(dogLevel);
-		dog.updateWolf();
-		MyDog.getDogManager().handleNewLevel(dog);
-		return true;
-	}
-
-	public List<String> onTabComplete(CommandSender sender, Command cmd, String alias, String[] args) {
-		if (sender == null || alias == null || args == null) {
-			return Collections.emptyList();
-		}
-
-		List<String> result = new ArrayList<>();
-		Player player = null;
-
-		if (sender instanceof Player) {
-			player = (Player) sender;
-		}
-
-		if (!cmd.getName().equalsIgnoreCase("mydog") &&
-			!cmd.getName().equalsIgnoreCase("dog") &&
-			!cmd.getName().equalsIgnoreCase("dogs") &&
-			!cmd.getName().equalsIgnoreCase("md")) {
-			return Collections.emptyList();
-		}
-
-		switch (args.length) {
-			case 1:
-				return getFirstArgCompletions(player);
-
-			case 2:
-				return getSecondArgCompletions(player, args[0], args[1]);
-
-			case 3:
-				return getThirdArgCompletions(player, args[0], args[2]);
-
-			case 4:
-				return getFourthArgCompletions(args[0], args[3]);
-
-			default:
-				return Collections.emptyList();
-		}
-	}
-
-	private List<String> getFirstArgCompletions(Player player) {
-		List<String> completions = new ArrayList<>();
-
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.help")) {
-			completions.add("help");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.reload")) {
-			completions.add("reload");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.save")) {
-			completions.add("save");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.list")) {
-			completions.add("list");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.dogs")) {
-			completions.add("dogs");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.putdown")) {
-			completions.add("putdown");
-			completions.add("kill");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.comehere")) {
-			completions.add("comehere");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.stats")) {
-			completions.add("info");
-			completions.add("stats");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.free")) {
-			completions.add("free");
-			completions.add("release");
-			completions.add("setfree");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.rename")) {
-			completions.add("rename");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.setid")) {
-			completions.add("setid");
-			completions.add("changeid");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.sit")) {
-			completions.add("sit");
-			completions.add("stand");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.togglemode")) {
-			completions.add("attack");
-			completions.add("defend");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.trade")) {
-			completions.add("trade");
-			completions.add("tradeaccept");
-			completions.add("tradedecline");
-			completions.add("tradedeny");
-		}
-		if (plugin.allowRevival && (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.dead"))) {
-			completions.add("dead");
-		}
-		if (plugin.allowRevival && (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.revive"))) {
-			completions.add("revive");
-		}
-		if (player == null || player.isOp() || MyDog.getPermissionsManager().hasPermission(player, "mydog.editlevel")) {
-			completions.add("setlevel");
-			completions.add("editlevel");
-		}
-
-		return completions;
-	}
-
-	private List<String> getSecondArgCompletions(Player player, String subCommand, String partial) {
-		List<String> completions = new ArrayList<>();
-
-		if (player == null) {
-			return completions;
-		}
-
-		String cmd = subCommand.toLowerCase();
-
-		switch (cmd) {
-			case "setlevel":
-			case "editlevel":
-			case "release":
-			case "free":
-			case "setfree":
-			case "setid":
-			case "changeid": {
-				List<Dog> dogs = MyDog.getDogManager().getDogs(player.getUniqueId());
-				for (Dog dog : dogs) {
-					completions.add(Integer.toString(dog.getIdentifier()));
-				}
-				break;
-			}
-
-			case "putdown":
-			case "kill":
-			case "rename":
-			case "info":
-			case "stats":
-			case "trade": {
-				List<Dog> dogs = MyDog.getDogManager().getAliveDogs(player.getUniqueId());
-				for (Dog dog : dogs) {
-					completions.add(Integer.toString(dog.getIdentifier()));
-				}
-				break;
-			}
-
-			case "revive": {
-				if (plugin.allowRevival) {
-					List<Dog> dogs = MyDog.getDogManager().getDeadDogs(player.getUniqueId());
-					for (Dog dog : dogs) {
-						completions.add(Integer.toString(dog.getIdentifier()));
-					}
-				}
-				break;
-			}
-
-			case "sit":
-			case "stand":
-			case "comehere":
-			case "attack":
-			case "defend": {
-				completions.add("all");
-				List<Dog> dogs = MyDog.getDogManager().getAliveDogs(player.getUniqueId());
-				for (Dog dog : dogs) {
-					completions.add(Integer.toString(dog.getIdentifier()));
-				}
-				break;
-			}
-
-			default:
-				break;
-		}
-
-		List<String> result = new ArrayList<>();
-		StringUtil.copyPartialMatches(partial, completions, result);
-		Collections.sort(result);
-		return result;
-	}
-
-	private List<String> getThirdArgCompletions(Player player, String subCommand, String partial) {
-		List<String> completions = new ArrayList<>();
-
-		String cmd = subCommand.toLowerCase();
-
-		switch (cmd) {
-			case "rename":
-				completions.add("<name>");
-				break;
-
-			case "setid":
-			case "changeid":
-				completions.add("<custom_id>");
-				break;
-
-			case "setlevel":
-			case "editlevel":
-				completions.add("<level>");
-				break;
-
-			case "trade": {
-				Collection<? extends Player> players = plugin.getServer().getOnlinePlayers();
-				for (Player playerObj : players) {
-					if (playerObj != null && (player == null || !playerObj.getUniqueId().equals(player.getUniqueId()))) {
-						completions.add(playerObj.getName());
-					}
-				}
-				break;
-			}
-
-			default:
-				break;
-		}
-
-		List<String> result = new ArrayList<>();
-		StringUtil.copyPartialMatches(partial, completions, result);
-		Collections.sort(result);
-		return result;
-	}
-
-	private List<String> getFourthArgCompletions(String subCommand, String partial) {
-		List<String> completions = new ArrayList<>();
-
-		if (subCommand.equalsIgnoreCase("trade")) {
-			completions.add("[price]");
-		}
-
-		List<String> result = new ArrayList<>();
-		StringUtil.copyPartialMatches(partial, completions, result);
-		Collections.sort(result);
-		return result;
-	}
+import java.text.DecimalFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+public final class CommandManager {
+    private static final Locale TURKISH = Locale.forLanguageTag("tr-TR");
+    private static final Component PREFIX = Component.text("[MyDog] ", NamedTextColor.AQUA);
+    private static final double MAX_TRADE_PRICE = 1_000_000_000_000D;
+
+    private final MyDog plugin;
+
+    public CommandManager(MyDog plugin) {
+        this.plugin = plugin;
+    }
+
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!command.getName().equals("köpek")) return true;
+        if (args.length == 0) {
+            showOverview(sender);
+            return true;
+        }
+
+        String subCommand = normalize(args[0]);
+        switch (subCommand) {
+            case "yardım" -> showHelp(sender);
+            case "yenile" -> reload(sender);
+            case "kaydet" -> save(sender);
+            case "güncelleme" -> checkUpdate(sender);
+            case "liste", "köpekler" -> withPlayer(sender, "mydog.dogs", player -> listDogs(player, sender));
+            case "uyut" -> withDog(sender, args, "mydog.putdown", this::putDown);
+            case "özgür" -> withDog(sender, args, "mydog.free", this::release);
+            case "durum", "istatistik" -> withDog(sender, args, "mydog.stats", this::showStats);
+            case "buraya" -> withDogs(sender, args, "mydog.comehere", this::comeHere);
+            case "otur" -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, true));
+            case "kalk" -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, false));
+            case "saldır" -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, true));
+            case "savun" -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, false));
+            case "adlandır" -> rename(sender, args);
+            case "kimlik" -> setIdentifier(sender, args);
+            case "seviye" -> setLevel(sender, args);
+            case "takas" -> trade(sender, args);
+            case "kabul" -> acceptTrade(sender);
+            case "reddet" -> denyTrade(sender);
+            default -> error(sender, "Bilinmeyen komut. Komutlar için /köpek yardım yaz.");
+        }
+        return true;
+    }
+
+    private void showOverview(CommandSender sender) {
+        sender.sendMessage(Component.text("---------------- " + plugin.getPluginMeta().getDisplayName() + " ----------------", NamedTextColor.YELLOW));
+        sender.sendMessage(Component.text("Yazarlar: HeroGamers, siberanka", NamedTextColor.AQUA));
+        if (sender instanceof Player player) {
+            sender.sendMessage(Component.text("Kayıtlı köpek sayın: ", NamedTextColor.AQUA)
+                    .append(Component.text(MyDog.getDogManager().dogsOwned(player), NamedTextColor.WHITE)));
+        }
+        sender.sendMessage(MessageUtils.legacy("&bKomutlar: &f/köpek yardım"));
+    }
+
+    private void showHelp(CommandSender sender) {
+        sender.sendMessage(Component.text("---------------- MyDog komutları ----------------", NamedTextColor.YELLOW));
+        help(sender, "mydog.help", "/köpek yardım", "Bu listeyi gösterir.");
+        help(sender, "mydog.dogs", "/köpek liste", "Köpeklerini listeler.");
+        help(sender, "mydog.stats", "/köpek durum <kimlik>", "Köpek bilgilerini gösterir.");
+        help(sender, "mydog.comehere", "/köpek buraya <kimlik|tümü>", "Köpeklerini yanına çağırır.");
+        help(sender, "mydog.sit", "/köpek otur|kalk <kimlik|tümü>", "Köpeklerinin duruşunu değiştirir.");
+        help(sender, "mydog.togglemode", "/köpek saldır|savun <kimlik|tümü>", "Davranış kipini değiştirir.");
+        help(sender, "mydog.rename", "/köpek adlandır <kimlik> <ad>", "Köpeğini adlandırır.");
+        help(sender, "mydog.setid", "/köpek kimlik <kimlik> <yeni-kimlik>", "Liste kimliğini değiştirir.");
+        help(sender, "mydog.putdown", "/köpek uyut <kimlik>", "Köpeğini öldürür ve kaydını siler.");
+        help(sender, "mydog.free", "/köpek özgür <kimlik>", "Köpeğini sahipsiz bırakır.");
+        help(sender, "mydog.trade", "/köpek takas <kimlik> <oyuncu> [fiyat]", "Takas isteği yollar.");
+        help(sender, "mydog.trade", "/köpek kabul | /köpek reddet", "Bekleyen takası yanıtlar.");
+        help(sender, "mydog.editlevel", "/köpek seviye <kimlik> <seviye>", "Köpek seviyesini ayarlar.");
+        help(sender, "mydog.update", "/köpek güncelleme", "GitHub Releases üzerinden sürümü denetler.");
+        help(sender, "mydog.reload", "/köpek yenile", "Yapılandırmayı yeniler.");
+        help(sender, "mydog.save", "/köpek kaydet", "Yapılandırmayı ve köpekleri kaydeder.");
+    }
+
+    private void help(CommandSender sender, String permission, String usage, String description) {
+        if (sender.hasPermission(permission)) {
+            sender.sendMessage(Component.text(usage, NamedTextColor.AQUA)
+                    .append(Component.text(" — " + description, NamedTextColor.WHITE)));
+        }
+    }
+
+    private void reload(CommandSender sender) {
+        if (!requirePermission(sender, "mydog.reload")) return;
+        plugin.reloadSettings();
+        plugin.restartUpdateChecker();
+        success(sender, "Yapılandırma yeniden yüklendi.");
+    }
+
+    private void save(CommandSender sender) {
+        if (!requirePermission(sender, "mydog.save")) return;
+        plugin.saveSettings();
+        success(sender, "Yapılandırma ve köpek verileri kaydedildi.");
+    }
+
+    private void checkUpdate(CommandSender sender) {
+        if (!requirePermission(sender, "mydog.update")) return;
+        if (!plugin.isUpdateCheckEnabled() || plugin.getUpdateChecker() == null) {
+            error(sender, "Güncelleme denetimi yapılandırmada kapalı.");
+            return;
+        }
+        success(sender, "GitHub Releases denetleniyor...");
+        plugin.getUpdateChecker().checkNow().thenAccept(result -> {
+            if (!plugin.isEnabled()) return;
+            plugin.getServer().getScheduler().runTask(plugin, () -> sendUpdateResult(sender, result));
+        });
+    }
+
+    private void sendUpdateResult(CommandSender sender, UpdateChecker.Result result) {
+        if (result.updateAvailable()) {
+            sender.sendMessage(Component.text("[MyDog] Yeni sürüm: " + result.latestVersion()
+                    + " — " + UpdateChecker.RELEASES_URI, NamedTextColor.GOLD));
+        } else if (result.failed()) {
+            error(sender, "Güncelleme denetlenemedi. Ayrıntı için konsolu incele.");
+        } else {
+            success(sender, "Kullandığın sürüm güncel.");
+        }
+    }
+
+    private void listDogs(Player player, CommandSender sender) {
+        List<Dog> dogs = sortedDogs(player);
+        sender.sendMessage(Component.text("---------------- Köpeklerin ----------------", NamedTextColor.YELLOW));
+        if (dogs.isEmpty()) {
+            sender.sendMessage(Component.text("Listende köpek yok.", NamedTextColor.GRAY));
+            return;
+        }
+        DecimalFormat decimal = new DecimalFormat("0.#");
+        for (Dog dog : dogs) {
+            Wolf wolf = dog.getWolf();
+            Component health = Component.empty();
+            if (wolf != null) {
+                AttributeInstance maximum = wolf.getAttribute(RegistryUtils.maxHealth());
+                double maxHealth = maximum == null ? wolf.getHealth() : maximum.getValue();
+                health = Component.text(" (Can: " + decimal.format(wolf.getHealth()) + "/" + decimal.format(maxHealth) + ")", NamedTextColor.BLUE);
+            }
+            sender.sendMessage(Component.text("#" + dog.getIdentifier(), NamedTextColor.AQUA)
+                    .append(Component.text(" — ", NamedTextColor.WHITE))
+                    .append(Component.text(dog.getDogName(), dog.getDogColor()))
+                    .append(health));
+        }
+    }
+
+    private void putDown(Player player, Dog dog) {
+        Wolf wolf = dog.getWolf();
+        if (wolf == null) {
+            error(player, "Köpek yüklü değil; güvenli biçimde uyutulamadı.");
+            return;
+        }
+        success(player, "Üzgünüm dostum...");
+        wolf.setHealth(0.0D);
+    }
+
+    private void release(Player player, Dog dog) {
+        Wolf wolf = dog.getWolf();
+        if (wolf != null) {
+            wolf.customName(null);
+            wolf.setCustomNameVisible(false);
+            wolf.setSitting(false);
+            wolf.setTamed(false);
+        }
+        MyDog.getDogManager().removeDog(dog.getDogId());
+        success(player, dog.getDogName() + " özgür bırakıldı ve listeden silindi.");
+    }
+
+    private void setSitting(CommandSender sender, List<Dog> dogs, boolean sitting) {
+        int changed = 0;
+        for (Dog dog : dogs) {
+            if (dog.getWolf() != null) {
+                dog.sit(sitting);
+                changed++;
+            }
+        }
+        success(sender, changed + " köpek " + (sitting ? "oturdu." : "ayağa kalktı."));
+    }
+
+    private void setAttackMode(CommandSender sender, List<Dog> dogs, boolean attacking) {
+        for (Dog dog : dogs) dog.setAngryMode(attacking);
+        success(sender, dogs.size() + " köpek " + (attacking ? "saldırı" : "savunma") + " kipine geçti.");
+    }
+
+    private void showStats(Player player, Dog dog) {
+        DecimalFormat decimal = new DecimalFormat("0.#");
+        player.sendMessage(Component.text("---------------- " + dog.getDogName() + " ----------------", NamedTextColor.YELLOW));
+        player.sendMessage(MessageUtils.legacy("&bKimlik: &f" + dog.getIdentifier()));
+        player.sendMessage(MessageUtils.legacy("&bSeviye: &f" + dog.getLevel()));
+        player.sendMessage(MessageUtils.legacy("&bDeneyim: &f" + dog.getExperience()));
+        Wolf wolf = dog.getWolf();
+        if (wolf != null) {
+            AttributeInstance maximum = wolf.getAttribute(RegistryUtils.maxHealth());
+            AttributeInstance damage = wolf.getAttribute(RegistryUtils.attackDamage());
+            player.sendMessage(MessageUtils.legacy("&bCan: &f" + decimal.format(wolf.getHealth()) + "/"
+                    + decimal.format(maximum == null ? wolf.getHealth() : maximum.getValue())));
+            player.sendMessage(MessageUtils.legacy("&bHasar: &f" + decimal.format(damage == null ? 0.0D : damage.getValue())));
+        }
+        Location location = dog.getDogLocation();
+        if (location != null) {
+            String world = location.getWorld() == null ? "bilinmeyen dünya" : location.getWorld().getName();
+            player.sendMessage(MessageUtils.legacy("&bSon konum: &f" + world + " "
+                    + decimal.format(location.getX()) + ", " + decimal.format(location.getY()) + ", " + decimal.format(location.getZ())));
+        }
+    }
+
+    private void comeHere(Player player, List<Dog> dogs) {
+        int teleported = 0;
+        for (Dog dog : dogs) {
+            Wolf wolf = dog.getWolf();
+            if (wolf == null) {
+                Location lastLocation = dog.getDogLocation();
+                if (lastLocation == null || lastLocation.getWorld() == null) continue;
+                lastLocation.getChunk().load(false);
+                wolf = dog.getWolf();
+            }
+            if (wolf != null && MyDog.getTeleportationManager().teleportDogToOwner(dog, player)) teleported++;
+        }
+        if (teleported == 0) error(player, "Çağrılabilecek yüklü bir köpek bulunamadı.");
+        else success(player, teleported + " köpek yanına geldi.");
+    }
+
+    private void rename(CommandSender sender, String[] args) {
+        withPlayer(sender, "mydog.rename", player -> {
+            if (args.length < 3) {
+                error(sender, "Kullanım: /köpek adlandır <kimlik> <ad>");
+                return;
+            }
+            Dog dog = findDog(player, args[1]);
+            if (dog == null) return;
+            String name = String.join(" ", List.of(args).subList(2, args.length)).trim();
+            if (!dog.setDogName(name)) {
+                error(sender, "Ad 1-16 karakter olmalı ve kontrol karakteri içermemeli.");
+                return;
+            }
+            sender.sendMessage(PREFIX.append(Component.text("Köpeğin yeni adı: ", NamedTextColor.GREEN))
+                    .append(Component.text(dog.getDogName(), dog.getDogColor())));
+        });
+    }
+
+    private void setIdentifier(CommandSender sender, String[] args) {
+        withPlayer(sender, "mydog.setid", player -> {
+            if (args.length != 3) {
+                error(sender, "Kullanım: /köpek kimlik <kimlik> <yeni-kimlik>");
+                return;
+            }
+            Dog dog = findDog(player, args[1]);
+            Integer identifier = positiveInteger(args[2]);
+            if (dog == null || identifier == null) {
+                if (identifier == null) error(sender, "Yeni kimlik pozitif bir tam sayı olmalı.");
+                return;
+            }
+            if (!MyDog.getDogManager().setNewId(dog, identifier)) error(sender, "Kimlik değiştirilemedi.");
+            else success(sender, "Köpek kimliği " + identifier + " olarak değiştirildi.");
+        });
+    }
+
+    private void setLevel(CommandSender sender, String[] args) {
+        withPlayer(sender, "mydog.editlevel", player -> {
+            if (args.length != 3) {
+                error(sender, "Kullanım: /köpek seviye <kimlik> <seviye>");
+                return;
+            }
+            Dog dog = findDog(player, args[1]);
+            Integer level = positiveInteger(args[2]);
+            if (dog == null || level == null) {
+                if (level == null) error(sender, "Seviye pozitif bir tam sayı olmalı.");
+                return;
+            }
+            Map<Integer, Level> levels = plugin.dogLevels;
+            if (!levels.containsKey(level)) {
+                error(sender, "Yapılandırmada bu seviye tanımlı değil.");
+                return;
+            }
+            dog.setLevel(level);
+            dog.updateWolf();
+            MyDog.getDogManager().save();
+            success(sender, "Köpeğin seviyesi " + level + " olarak ayarlandı.");
+        });
+    }
+
+    private void trade(CommandSender sender, String[] args) {
+        withPlayer(sender, "mydog.trade", seller -> {
+            if (args.length < 3 || args.length > 4) {
+                error(sender, "Kullanım: /köpek takas <kimlik> <oyuncu> [fiyat]");
+                return;
+            }
+            Dog dog = findDog(seller, args[1]);
+            Player receiver = plugin.getServer().getPlayerExact(args[2]);
+            if (dog == null) return;
+            if (receiver == null || receiver.equals(seller)) {
+                error(sender, "Geçerli ve farklı bir çevrimiçi oyuncu seçmelisin.");
+                return;
+            }
+            double price = 0.0D;
+            if (args.length == 4) {
+                try {
+                    price = Double.parseDouble(args[3]);
+                } catch (NumberFormatException ignored) {
+                    error(sender, "Fiyat geçerli bir sayı olmalı.");
+                    return;
+                }
+            }
+            if (!Double.isFinite(price) || price < 0.0D || price > MAX_TRADE_PRICE) {
+                error(sender, "Fiyat 0 ile " + MAX_TRADE_PRICE + " arasında sonlu bir sayı olmalı.");
+                return;
+            }
+            if (!receiver.hasPermission("mydog.trade") || !MyDog.getDogManager().canTameMoreDogs(receiver)) {
+                error(sender, "Alıcı takas yapamıyor veya köpek sınırına ulaşmış.");
+                return;
+            }
+            if (price > 0.0D && MyDog.getEconomy() == null) {
+                error(sender, "Ücretli takas için Vault ekonomi sağlayıcısı gerekli.");
+                return;
+            }
+            if (!MyDog.getDogManager().handleNewTrade(dog, receiver, price)) {
+                error(sender, "Alıcının zaten bekleyen takası var veya istek oluşturulamadı.");
+                return;
+            }
+            receiver.sendMessage(Component.text(seller.getName() + ", " + dog.getDogName()
+                            + " için " + (price == 0.0D ? "ücretsiz" : price + " para") + " takas önerdi. ", NamedTextColor.GOLD)
+                    .append(Component.text("/köpek kabul", NamedTextColor.AQUA))
+                    .append(Component.text(" veya ", NamedTextColor.GOLD))
+                    .append(Component.text("/köpek reddet", NamedTextColor.AQUA)));
+            success(sender, "Takas isteği gönderildi; 30 saniye geçerlidir.");
+        });
+    }
+
+    private void acceptTrade(CommandSender sender) {
+        withPlayer(sender, "mydog.trade", receiver -> {
+            UUID sellerId = MyDog.getDogManager().getTradeSeller(receiver.getUniqueId());
+            if (sellerId == null) {
+                error(sender, "Bekleyen veya süresi geçmemiş bir takas yok.");
+                return;
+            }
+            if (!MyDog.getDogManager().acceptTrade(receiver)) {
+                error(sender, "Takas tamamlanamadı; bakiye, sahiplik ve çevrimiçi durumu kontrol et.");
+                return;
+            }
+            success(sender, "Takas tamamlandı.");
+            Player seller = plugin.getServer().getPlayer(sellerId);
+            if (seller != null) success(seller, receiver.getName() + " takas isteğini kabul etti.");
+        });
+    }
+
+    private void denyTrade(CommandSender sender) {
+        withPlayer(sender, "mydog.trade", receiver -> {
+            UUID sellerId = MyDog.getDogManager().getTradeSeller(receiver.getUniqueId());
+            if (!MyDog.getDogManager().denyTrade(receiver)) {
+                error(sender, "Bekleyen veya süresi geçmemiş bir takas yok.");
+                return;
+            }
+            success(sender, "Takas reddedildi.");
+            Player seller = sellerId == null ? null : plugin.getServer().getPlayer(sellerId);
+            if (seller != null) success(seller, receiver.getName() + " takas isteğini reddetti.");
+        });
+    }
+
+    private void withDog(CommandSender sender, String[] args, String permission, DogAction action) {
+        withPlayer(sender, permission, player -> {
+            if (args.length != 2) {
+                error(sender, "Bu komut için bir köpek kimliği gerekli.");
+                return;
+            }
+            Dog dog = findDog(player, args[1]);
+            if (dog != null) action.run(player, dog);
+        });
+    }
+
+    private void withDogs(CommandSender sender, String[] args, String permission, DogsAction action) {
+        withPlayer(sender, permission, player -> {
+            if (args.length != 2) {
+                error(sender, "Bir köpek kimliği veya 'tümü' gerekli.");
+                return;
+            }
+            List<Dog> dogs;
+            if (normalize(args[1]).equals("tümü")) {
+                dogs = sortedDogs(player);
+            } else {
+                Dog dog = findDog(player, args[1]);
+                if (dog == null) return;
+                dogs = List.of(dog);
+            }
+            if (dogs.isEmpty()) error(sender, "Listende köpek yok.");
+            else action.run(player, dogs);
+        });
+    }
+
+    private void withPlayer(CommandSender sender, String permission, PlayerAction action) {
+        if (!(sender instanceof Player player)) {
+            error(sender, "Bu komut yalnızca oyuncular tarafından kullanılabilir.");
+            return;
+        }
+        if (!requirePermission(sender, permission)) return;
+        action.run(player);
+    }
+
+    private Dog findDog(Player player, String value) {
+        Integer identifier = positiveInteger(value);
+        if (identifier == null) {
+            error(player, "Köpek kimliği pozitif bir tam sayı olmalı. /köpek liste");
+            return null;
+        }
+        Dog dog = MyDog.getDogManager().getDog(identifier, player.getUniqueId());
+        if (dog == null) error(player, "Bu kimliğe sahip bir köpeğin yok. /köpek liste");
+        return dog;
+    }
+
+    private List<Dog> sortedDogs(Player player) {
+        List<Dog> dogs = new ArrayList<>(MyDog.getDogManager().getDogs(player.getUniqueId()));
+        dogs.sort(Comparator.comparingInt(Dog::getIdentifier));
+        return dogs;
+    }
+
+    private boolean requirePermission(CommandSender sender, String permission) {
+        if (sender.hasPermission(permission)) return true;
+        error(sender, "Bu komut için yetkin yok.");
+        return false;
+    }
+
+    private static Integer positiveInteger(String value) {
+        try {
+            int parsed = Integer.parseInt(value);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String normalize(String value) {
+        return value.toLowerCase(TURKISH);
+    }
+
+    private static void success(CommandSender sender, String message) {
+        sender.sendMessage(PREFIX.append(Component.text(message, NamedTextColor.GREEN)));
+    }
+
+    private static void error(CommandSender sender, String message) {
+        sender.sendMessage(PREFIX.append(Component.text(message, NamedTextColor.RED)));
+    }
+
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!command.getName().equals("köpek") || args.length == 0) return Collections.emptyList();
+        List<String> candidates = new ArrayList<>();
+        if (args.length == 1) {
+            addIfPermitted(sender, candidates, "mydog.help", "yardım");
+            addIfPermitted(sender, candidates, "mydog.dogs", "liste", "köpekler");
+            addIfPermitted(sender, candidates, "mydog.stats", "durum", "istatistik");
+            addIfPermitted(sender, candidates, "mydog.comehere", "buraya");
+            addIfPermitted(sender, candidates, "mydog.sit", "otur", "kalk");
+            addIfPermitted(sender, candidates, "mydog.togglemode", "saldır", "savun");
+            addIfPermitted(sender, candidates, "mydog.rename", "adlandır");
+            addIfPermitted(sender, candidates, "mydog.setid", "kimlik");
+            addIfPermitted(sender, candidates, "mydog.putdown", "uyut");
+            addIfPermitted(sender, candidates, "mydog.free", "özgür");
+            addIfPermitted(sender, candidates, "mydog.trade", "takas", "kabul", "reddet");
+            addIfPermitted(sender, candidates, "mydog.editlevel", "seviye");
+            addIfPermitted(sender, candidates, "mydog.update", "güncelleme");
+            addIfPermitted(sender, candidates, "mydog.reload", "yenile");
+            addIfPermitted(sender, candidates, "mydog.save", "kaydet");
+        } else if (sender instanceof Player player && args.length == 2) {
+            String subCommand = normalize(args[0]);
+            if (List.of("durum", "istatistik", "buraya", "otur", "kalk", "saldır", "savun", "adlandır", "kimlik", "uyut", "özgür", "seviye", "takas").contains(subCommand)) {
+                for (Dog dog : sortedDogs(player)) candidates.add(Integer.toString(dog.getIdentifier()));
+                if (List.of("buraya", "otur", "kalk", "saldır", "savun").contains(subCommand)) candidates.add("tümü");
+            }
+        } else if (args.length == 3 && normalize(args[0]).equals("takas")) {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                if (!player.equals(sender)) candidates.add(player.getName());
+            }
+        }
+        List<String> completions = new ArrayList<>();
+        StringUtil.copyPartialMatches(args[args.length - 1], candidates, completions);
+        Collections.sort(completions);
+        return completions;
+    }
+
+    private static void addIfPermitted(CommandSender sender, List<String> target, String permission, String... values) {
+        if (sender.hasPermission(permission)) Collections.addAll(target, values);
+    }
+
+    @FunctionalInterface
+    private interface PlayerAction {
+        void run(Player player);
+    }
+
+    @FunctionalInterface
+    private interface DogAction {
+        void run(Player player, Dog dog);
+    }
+
+    @FunctionalInterface
+    private interface DogsAction {
+        void run(Player player, List<Dog> dogs);
+    }
 }

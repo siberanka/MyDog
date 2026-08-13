@@ -1,10 +1,18 @@
 package dk.fido2603.mydog.managers;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 import dk.fido2603.mydog.MyDog;
-import org.bukkit.ChatColor;
+import dk.fido2603.mydog.utils.RegistryUtils;
+import dk.fido2603.mydog.utils.ColorUtils;
+import dk.fido2603.mydog.utils.MessageUtils;
+import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.DyeColor;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -13,7 +21,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
 
 import dk.fido2603.mydog.objects.Dog;
-import org.bukkit.scheduler.BukkitRunnable;
 
 public class DogManager {
     private final MyDog plugin;
@@ -22,7 +29,9 @@ public class DogManager {
     private final Random random = new Random();
     private long lastSaveTime = 0L;
 
-    private final HashMap<UUID, HashMap<String, Object>> dogTrades = new HashMap<>();
+    private static final long TRADE_TTL_MILLIS = 30_000L;
+    private static final double MAX_TRADE_PRICE = 1_000_000_000_000D;
+    private final Map<UUID, TradeOffer> dogTrades = new HashMap<>();
 
     public DogManager(MyDog plugin) {
         this.plugin = plugin;
@@ -33,7 +42,12 @@ public class DogManager {
             this.dogsConfigFile = new File(this.plugin.getDataFolder(), "dogs.yml");
         }
         this.dogsConfig = YamlConfiguration.loadConfiguration(this.dogsConfigFile);
-        this.plugin.log("Loaded " + this.dogsConfig.getKeys(false).size() + " dogs.");
+        int removed = purgeDeadRecords(this.dogsConfig);
+        if (removed > 0) {
+            save();
+            this.plugin.log(removed + " eski ölü köpek kaydı temizlendi.");
+        }
+        this.plugin.log(this.dogsConfig.getKeys(false).size() + " köpek yüklendi.");
     }
 
     public void save() {
@@ -41,10 +55,24 @@ public class DogManager {
         if ((this.dogsConfig == null) || (this.dogsConfigFile == null)) {
             return;
         }
+        File parent = this.dogsConfigFile.getParentFile();
+        File temporary = new File(parent, this.dogsConfigFile.getName() + ".tmp");
         try {
-            this.dogsConfig.save(this.dogsConfigFile);
-        } catch (Exception ex) {
-            this.plugin.log("Could not save config to " + this.dogsConfigFile + ": " + ex.getMessage());
+            Files.createDirectories(parent.toPath());
+            Files.writeString(temporary.toPath(), this.dogsConfig.saveToString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary.toPath(), this.dogsConfigFile.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary.toPath(), this.dogsConfigFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException ex) {
+            this.plugin.getLogger().severe("Köpek verileri kaydedilemedi: " + ex.getMessage());
+            try {
+                Files.deleteIfExists(temporary.toPath());
+            } catch (IOException cleanupError) {
+                this.plugin.logDebug("Geçici veri dosyası temizlenemedi: " + cleanupError.getMessage());
+            }
         }
     }
 
@@ -66,32 +94,31 @@ public class DogManager {
     }
 
     public boolean isDog(UUID dogId) {
-        if (!(plugin.getServer().getEntity(dogId) instanceof Wolf)) {
-            return false;
-        }
-        return dogsConfig.contains(dogId.toString());
+        return dogId != null && dogsConfig != null && dogsConfig.isConfigurationSection(dogId.toString());
     }
 
     public void removeDog(UUID dogId) {
-        if (dogsConfig.contains(dogId.toString())) {
+        if (dogId != null && dogsConfig.contains(dogId.toString())) {
             dogsConfig.set(dogId.toString(), null);
-            saveTimed();
+            dogTrades.entrySet().removeIf(entry -> dogId.equals(entry.getValue().dogId()));
+            save();
         }
-    }
-
-    public boolean isUUIDDeadDog(UUID uuid) {
-        return dogsConfig.contains(uuid.toString()) && dogsConfig.getBoolean(uuid + ".isDead");
     }
 
     public void dogDied(UUID dogId) {
-        if (plugin.allowRevival) {
-            Dog dog = getDog(dogId);
-            if (dog != null) {
-                dog.setDead(true);
+        removeDog(dogId);
+    }
+
+    static int purgeDeadRecords(FileConfiguration configuration) {
+        int removed = 0;
+        for (String key : new HashSet<>(configuration.getKeys(false))) {
+            if (configuration.getBoolean(key + ".Dead", false)
+                    || configuration.getBoolean(key + ".isDead", false)) {
+                configuration.set(key, null);
+                removed++;
             }
-        } else {
-            removeDog(dogId);
         }
+        return removed;
     }
 
     public int dogsOwned(Player player) {
@@ -104,9 +131,10 @@ public class DogManager {
             plugin.logDebug(dogUUID);
             String ownerIdString = dogsConfig.getString(dogUUID + ".Owner");
             if (ownerIdString != null) {
-                UUID ownerId = UUID.fromString(ownerIdString);
-                if (ownerId.equals(playerId)) {
-                    dogs++;
+                try {
+                    if (UUID.fromString(ownerIdString).equals(playerId)) dogs++;
+                } catch (IllegalArgumentException ex) {
+                    plugin.getLogger().warning("Geçersiz sahip UUID'sine sahip köpek kaydı atlandı: " + dogUUID);
                 }
             }
         }
@@ -153,21 +181,32 @@ public class DogManager {
         if (ownerIdString == null) {
             return null;
         }
-        return UUID.fromString(ownerIdString);
+        try {
+            return UUID.fromString(ownerIdString);
+        } catch (IllegalArgumentException ex) {
+            plugin.getLogger().warning("Geçersiz sahip UUID'sine sahip köpek kaydı atlandı: " + dogId);
+            return null;
+        }
     }
 
     public Dog getDog(UUID dogId) {
-        if (isDog(dogId)) {
-            return new Dog(dogId, getDogOwnerId(dogId));
+        UUID ownerId = getDogOwnerId(dogId);
+        if (isDog(dogId) && ownerId != null) {
+            return new Dog(dogId, ownerId);
         }
         return null;
     }
 
     public Dog getDog(int dogIdentifier, UUID ownerId) {
         for (String dogIdString : dogsConfig.getKeys(false)) {
-            if (Objects.equals(dogsConfig.getString(dogIdString + ".ID"), Integer.toString(dogIdentifier)) && ownerId.equals(getDogOwnerId(UUID.fromString(dogIdString)))) {
+            try {
                 UUID dogId = UUID.fromString(dogIdString);
-                return new Dog(dogId, ownerId);
+                if (readInteger(dogIdString + ".ID", -1) == dogIdentifier
+                        && ownerId.equals(getDogOwnerId(dogId))) {
+                    return new Dog(dogId, ownerId);
+                }
+            } catch (IllegalArgumentException ex) {
+                plugin.getLogger().warning("Geçersiz köpek UUID kaydı atlandı: " + dogIdString);
             }
         }
 
@@ -178,8 +217,13 @@ public class DogManager {
         List<Dog> dogs = new ArrayList<>();
 
         for (String dogIdString : dogsConfig.getKeys(false)) {
-            UUID dogId = UUID.fromString(dogIdString);
-            dogs.add(new Dog((Wolf) Objects.requireNonNull(plugin.getServer().getEntity(dogId))));
+            try {
+                UUID dogId = UUID.fromString(dogIdString);
+                Dog dog = getDog(dogId);
+                if (dog != null) dogs.add(dog);
+            } catch (IllegalArgumentException ex) {
+                plugin.getLogger().warning("Geçersiz köpek UUID kaydı atlandı: " + dogIdString);
+            }
         }
 
         return dogs;
@@ -189,9 +233,11 @@ public class DogManager {
         List<Dog> dogs = new ArrayList<>();
 
         for (String dogIdString : dogsConfig.getKeys(false)) {
-            if (ownerId.equals(getDogOwnerId(UUID.fromString(dogIdString)))) {
+            try {
                 UUID dogId = UUID.fromString(dogIdString);
-                dogs.add(new Dog(dogId, ownerId));
+                if (ownerId.equals(getDogOwnerId(dogId))) dogs.add(new Dog(dogId, ownerId));
+            } catch (IllegalArgumentException ex) {
+                plugin.getLogger().warning("Geçersiz köpek UUID kaydı atlandı: " + dogIdString);
             }
         }
 
@@ -199,26 +245,14 @@ public class DogManager {
     }
 
     public List<Dog> getAliveDogs(UUID ownerId) {
-        List<Dog> dogs = new ArrayList<>();
-        for (Dog dog : getDogs(ownerId)) {
-            if (!dog.isDead()) {
-                dogs.add(dog);
-            }
-        }
-        return dogs;
-    }
-
-    public List<Dog> getDeadDogs(UUID ownerId) {
-        List<Dog> dogs = new ArrayList<>();
-        for (Dog dog : getDogs(ownerId)) {
-            if (dog.isDead()) {
-                dogs.add(dog);
-            }
-        }
-        return dogs;
+        return getDogs(ownerId);
     }
 
     public boolean handleNewTrade(Dog dog, Player receiver, double price) {
+        purgeExpiredTrades();
+        if (dog == null || receiver == null || !Double.isFinite(price) || price < 0.0D || price > MAX_TRADE_PRICE) {
+            return false;
+        }
         if (dogTrades.containsKey(receiver.getUniqueId())) {
             return false;
         }
@@ -227,90 +261,71 @@ public class DogManager {
             return false;
         }
 
-        HashMap<String, Object> dogTrade = new HashMap<>();
-        dogTrade.put("time", System.currentTimeMillis());
-        dogTrade.put("dog", dog.getDogId());
-        dogTrade.put("price", price);
-
-        dogTrades.put(receiver.getUniqueId(), dogTrade);
-
-        // Delete the trade after 30 seconds if it still exists
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                if (hasTrade(receiver.getUniqueId())) {
-                    dogTrades.remove(receiver.getUniqueId());
-                    receiver.sendMessage(ChatColor.GOLD + "Dog trade expired!");
-
-                    Player sender = plugin.getServer().getPlayer(dog.getOwnerId());
-                    if (sender != null) {
-                        sender.sendMessage(ChatColor.GOLD + "Recipient didn't answer to dog trade!");
-                    }
-                }
-            }
-        }.runTaskLaterAsynchronously(plugin, 20L * 30L);
+        dogTrades.put(receiver.getUniqueId(), new TradeOffer(
+                dog.getDogId(), dog.getOwnerId(), price, System.currentTimeMillis() + TRADE_TTL_MILLIS));
 
         return true;
     }
 
     public boolean hasTrade(UUID recipient) {
+        purgeExpiredTrades();
         return dogTrades.containsKey(recipient);
     }
 
-    public HashMap<String, Object> getTrade(UUID recipient) {
-        if (!hasTrade(recipient)) {
-            return new HashMap<>();
-        }
-
-        return dogTrades.get(recipient);
-    }
-
     public Dog getTradeDog(UUID recipient) {
-        HashMap<String, Object> trade = getTrade(recipient);
-        if (trade == null || trade.isEmpty()) {
-            return null;
-        }
-
-        return getDog((UUID) trade.get("dog"));
+        TradeOffer trade = getActiveTrade(recipient);
+        return trade == null ? null : getDog(trade.dogId());
     }
 
     public Double getTradePrice(UUID recipient) {
-        if (!hasTrade(recipient)) {
-            return null;
-        }
+        TradeOffer trade = getActiveTrade(recipient);
+        return trade == null ? null : trade.price();
+    }
 
-        return (double) dogTrades.get(recipient).get("price");
+    public UUID getTradeSeller(UUID recipient) {
+        TradeOffer trade = getActiveTrade(recipient);
+        return trade == null ? null : trade.sellerId();
     }
 
     public boolean acceptTrade(Player accepter) {
-        HashMap<String, Object> dogTrade = getTrade(accepter.getUniqueId());
-
-        if (dogTrade == null || dogTrade.isEmpty()) {
+        TradeOffer offer = getActiveTrade(accepter.getUniqueId());
+        if (offer == null || !canTameMoreDogs(accepter)) {
+            return false;
+        }
+        Dog dog = getDog(offer.dogId());
+        Player seller = plugin.getServer().getPlayer(offer.sellerId());
+        if (dog == null || seller == null || !seller.isOnline()
+                || !offer.sellerId().equals(dog.getOwnerId())) {
+            dogTrades.remove(accepter.getUniqueId());
             return false;
         }
 
-        Dog dog = getDog((UUID) dogTrade.get("dog"));
+        boolean charged = false;
+        if (offer.price() > 0.0D) {
+            if (MyDog.getEconomy() == null || !MyDog.getEconomy().has(accepter, offer.price())) return false;
+            EconomyResponse withdrawal = MyDog.getEconomy().withdrawPlayer(accepter, offer.price());
+            if (!withdrawal.transactionSuccess()) return false;
+            charged = true;
+        }
 
-        if (dog == null) {
+        if (!dog.setOwner(accepter)) {
+            if (charged) MyDog.getEconomy().depositPlayer(accepter, offer.price());
             return false;
         }
 
-        double price = (double) dogTrade.get("price");
-        if (price > 0.0D) {
-            if (MyDog.getEconomy() == null) {
-                plugin.log("No economy provider, failed to trade dogs!");
+        if (charged) {
+            EconomyResponse payment = MyDog.getEconomy().depositPlayer(seller, offer.price());
+            if (!payment.transactionSuccess()) {
+                boolean ownershipRolledBack = dog.setOwner(seller);
+                EconomyResponse refund = MyDog.getEconomy().depositPlayer(accepter, offer.price());
+                save();
+                plugin.getLogger().severe("Takas ödemesi başarısız oldu; sahiplik geri alma=" + ownershipRolledBack
+                        + ", alıcı iadesi=" + refund.transactionSuccess());
                 return false;
             }
-
-            if (!MyDog.getEconomy().has(accepter, price)) {
-                return false;
-            }
-            MyDog.getEconomy().withdrawPlayer(accepter, price);
         }
-
-        dog.setOwner(accepter);
-
         dogTrades.remove(accepter.getUniqueId());
+        save();
         return true;
     }
 
@@ -323,16 +338,32 @@ public class DogManager {
         return true;
     }
 
+    private TradeOffer getActiveTrade(UUID recipient) {
+        purgeExpiredTrades();
+        return dogTrades.get(recipient);
+    }
+
+    private void purgeExpiredTrades() {
+        long now = System.currentTimeMillis();
+        dogTrades.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+    }
+
+    private record TradeOffer(UUID dogId, UUID sellerId, double price, long expiresAt) {
+    }
+
     public String newDogName() {
         int dogNameNumber = random.nextInt(plugin.dogNames.size());
         return plugin.dogNames.get(dogNameNumber);
     }
 
     public boolean setNewId(Dog dog, int id) {
+        if (dog == null || id < 1) {
+            return false;
+        }
         // If another dog is already using the ID
         if (!dog.setIdentifier(id)) {
             Dog dog2 = getDog(id, dog.getOwnerId());
-            if (dog2.setIdentifier(generateNewId(dog.getOwnerId()))) {
+            if (dog2 != null && dog2.setIdentifier(generateNewId(dog.getOwnerId()))) {
                 return dog.setIdentifier(id);
             }
         } else {
@@ -374,24 +405,32 @@ public class DogManager {
         return id;
     }
 
+    private int readInteger(String path, int fallback) {
+        Object value = dogsConfig.get(path);
+        if (value instanceof Number number) return number.intValue();
+        if (value instanceof String string) {
+            try {
+                return Integer.parseInt(string);
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
     public void handleNewLevel(Dog dog) {
         plugin.logDebug("Dog levelup! Level before: " + (dog.getLevel() - 1) + " - Level now: " + dog.getLevel());
         UUID ownerId = dog.getOwnerId();
         Player owner = plugin.getServer().getPlayer(ownerId);
         if (owner != null && owner.isOnline()) {
-            String levelupString = plugin.levelUpString.replace("{chatPrefix}", plugin.getChatPrefix()).replace("{dogNameColor}", "&" + dog.getDogColor().getChar()).replace("{dogName}", dog.getDogName()).replace("{level}", Integer.toString(dog.getLevel()));
-			/*owner.sendMessage(ChatColor.DARK_PURPLE + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.DARK_PURPLE + "Your dog, "
-					+ dog.getDogColor() + dog.getDogName() + ChatColor.DARK_PURPLE + ", just leveled up to " + ChatColor.LIGHT_PURPLE + "Level " + dog.level + ChatColor.DARK_PURPLE + "!");*/
-            owner.sendMessage(ChatColor.translateAlternateColorCodes('&', levelupString));
+            String levelupString = plugin.levelUpString.replace("{chatPrefix}", plugin.getChatPrefix())
+                    .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor()))
+                    .replace("{dogName}", dog.getDogName())
+                    .replace("{level}", Integer.toString(dog.getLevel()));
+            owner.sendMessage(MessageUtils.legacy(levelupString));
 
             MyDog.getParticleUtils().newLevelUpParticle(plugin.getServer().getEntity(dog.getDogId()));
-            Sound sound;
-            if (plugin.levelUpSound == null) {
-                plugin.logDebug("Couldn't load the levelup sound, took Howl!");
-                sound = Sound.ENTITY_WOLF_HOWL;
-            } else {
-                sound = Sound.valueOf(plugin.levelUpSound);
-            }
+            Sound sound = RegistryUtils.sound(plugin.levelUpSound);
 
             owner.playSound(owner.getLocation(), sound, 3.0F, 1.0F);
         }

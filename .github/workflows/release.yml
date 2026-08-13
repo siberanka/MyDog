@@ -1,0 +1,89 @@
+name: GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }} / Java ${{ matrix.java }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Paper 1.21.0
+            java: "21"
+            maven_args: "-Ppaper-1.21.0"
+          - name: Paper 1.21.11
+            java: "21"
+            maven_args: ""
+          - name: Paper 26.2
+            java: "25"
+            maven_args: "-Ppaper-26.2"
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v5
+      - name: Java ${{ matrix.java }} kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Derle ve test et
+        run: mvn --batch-mode --no-transfer-progress ${{ matrix.maven_args }} clean verify
+
+  release:
+    name: Sürümü doğrula ve yayımla
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Kaynak kodu al
+        uses: actions/checkout@v5
+
+      - name: Java 21 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Etiket ile proje sürümünü doğrula
+        id: version
+        shell: bash
+        run: |
+          version="$(mvn --batch-mode --no-transfer-progress help:evaluate -Dexpression=project.version -q -DforceStdout)"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Derle ve test et
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: SHA-256 özeti oluştur
+        shell: bash
+        run: sha256sum "target/MyDog-${{ steps.version.outputs.version }}.jar" > "target/MyDog-${{ steps.version.outputs.version }}.jar.sha256"
+
+      - name: GitHub Release oluştur
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          files=(
+            "target/MyDog-${{ steps.version.outputs.version }}.jar"
+            "target/MyDog-${{ steps.version.outputs.version }}.jar.sha256"
+          )
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${files[@]}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "${files[@]}" \
+              --verify-tag \
+              --generate-notes \
+              --title "MyDog ${{ steps.version.outputs.version }}"
+          fi

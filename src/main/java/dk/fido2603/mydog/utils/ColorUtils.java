@@ -1,55 +1,56 @@
 package dk.fido2603.mydog.utils;
 
-import java.util.Random;
-
-import org.bukkit.ChatColor;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.DyeColor;
 
-public class ColorUtils {
-    private static final Random random = new Random();
+import java.util.Random;
+
+public final class ColorUtils {
+    private static final Random RANDOM = new Random();
 
     private ColorUtils() {
-        throw new IllegalStateException("Utility class");
     }
 
-    public static ChatColor getChatColorFromDyeColor(DyeColor dyeColor) {
-        switch (dyeColor) {
-            case BLACK:
-            case BROWN:
-                return ChatColor.BLACK;
-            case BLUE:
-                return ChatColor.DARK_BLUE;
-            case CYAN:
-                return ChatColor.BLUE;
-            case GRAY:
-                return ChatColor.DARK_GRAY;
-            case GREEN:
-                return ChatColor.DARK_GREEN;
-            case LIGHT_BLUE:
-                return ChatColor.AQUA;
-            case LIGHT_GRAY:
-                return ChatColor.GRAY;
-            case LIME:
-                return ChatColor.GREEN;
-            case MAGENTA:
-                return ChatColor.LIGHT_PURPLE;
-            case ORANGE:
-                return ChatColor.GOLD;
-            case PINK:
-                return ChatColor.RED;
-            case PURPLE:
-                return ChatColor.DARK_PURPLE;
-            case RED:
-                return ChatColor.DARK_RED;
-            case YELLOW:
-                return ChatColor.YELLOW;
-            case WHITE:
-            default:
-                return ChatColor.WHITE;
-        }
+    public static NamedTextColor getTextColorFromDyeColor(DyeColor dyeColor) {
+        return switch (dyeColor) {
+            case BLACK, BROWN -> NamedTextColor.BLACK;
+            case BLUE -> NamedTextColor.DARK_BLUE;
+            case CYAN -> NamedTextColor.BLUE;
+            case GRAY -> NamedTextColor.DARK_GRAY;
+            case GREEN -> NamedTextColor.DARK_GREEN;
+            case LIGHT_BLUE -> NamedTextColor.AQUA;
+            case LIGHT_GRAY -> NamedTextColor.GRAY;
+            case LIME -> NamedTextColor.GREEN;
+            case MAGENTA -> NamedTextColor.LIGHT_PURPLE;
+            case ORANGE -> NamedTextColor.GOLD;
+            case PINK -> NamedTextColor.RED;
+            case PURPLE -> NamedTextColor.DARK_PURPLE;
+            case RED -> NamedTextColor.DARK_RED;
+            case YELLOW -> NamedTextColor.YELLOW;
+            case WHITE -> NamedTextColor.WHITE;
+        };
+    }
+
+    public static String legacyCode(NamedTextColor color) {
+        if (color == NamedTextColor.BLACK) return "&0";
+        if (color == NamedTextColor.DARK_BLUE) return "&1";
+        if (color == NamedTextColor.DARK_GREEN) return "&2";
+        if (color == NamedTextColor.DARK_AQUA) return "&3";
+        if (color == NamedTextColor.DARK_RED) return "&4";
+        if (color == NamedTextColor.DARK_PURPLE) return "&5";
+        if (color == NamedTextColor.GOLD) return "&6";
+        if (color == NamedTextColor.GRAY) return "&7";
+        if (color == NamedTextColor.DARK_GRAY) return "&8";
+        if (color == NamedTextColor.BLUE) return "&9";
+        if (color == NamedTextColor.GREEN) return "&a";
+        if (color == NamedTextColor.AQUA) return "&b";
+        if (color == NamedTextColor.RED) return "&c";
+        if (color == NamedTextColor.LIGHT_PURPLE) return "&d";
+        if (color == NamedTextColor.YELLOW) return "&e";
+        return "&f";
     }
 
     public static DyeColor randomDyeColor() {
-        return DyeColor.values()[random.nextInt(DyeColor.values().length)];
+        return DyeColor.values()[RANDOM.nextInt(DyeColor.values().length)];
     }
 }

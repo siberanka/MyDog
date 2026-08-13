@@ -1,106 +1,95 @@
-<h1 align="center">MyDog</h1>
-<div align="center">
+# MyDog
 
-[![Maven Test](https://github.com/HeroGamers/MyDog/actions/workflows/maven-test.yml/badge.svg)](https://github.com/HeroGamers/MyDog/actions/workflows/maven-test.yml)
-</div>
+[![Derleme ve test](https://github.com/siberanka/MyDog/actions/workflows/maven-test.yml/badge.svg)](https://github.com/siberanka/MyDog/actions/workflows/maven-test.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/siberanka/MyDog)](https://github.com/siberanka/MyDog/releases/latest)
 
-Tamed wolves but at least 10x better.
+![MyDog](images/MyDog_Image.png)
 
-___
+MyDog, evcilleştirilmiş kurtları seviye, durum, ışınlanma ve güvenli takas özellikleriyle yöneten modern bir Paper eklentisidir. Komut arayüzünün tamamı Türkçedir; Türkçe karakterli komutlar doğrudan kullanılır.
 
-<div align="center">
+## Destek
 
-[![Gods Banner](https://raw.githubusercontent.com/HeroGamers/MyDog/master/images/MyDog_Image.png)](https://github.com/HeroGamers/MyDog/releases)
-</div>
+| Sunucu | Java | Durum |
+|---|---:|---|
+| Paper 1.21.0–1.21.11 | 21 | Destekleniyor ve CI'da test ediliyor |
+| Paper 26.2 | 25 | Destekleniyor ve CI'da test ediliyor |
+| Folia | — | Desteklenmiyor |
 
-## Main Plugin Features
-*	Dogs teleport upon chunk-unloading, on player-teleport as well as if the player is more than 200 blocks away from their dog, so that the Dogs can always follow their owner. Requires the Dog to not sit (all other Tameables can also be set to teleport on chunk-unload and player-teleportation (not distance) in the config).
-*	500+ unique randomly generated dog names.
-*	Dogs can gain experience and level up by killing mobs.
-*	Configurable option for gaining XP from killing players.
-*	Dogs get more health and deal more damage the higher their level is.
-*	A beautiful overview over your Dog's stats, including XP, health, damage and last known location.
-*	Update the color of your Dog's nametag when their collar gets coloured.
-*	Puppies, from breeding two Dogs, become Dogs in MyDog as well.
-*	Nametag and name updates when the Dogs collar gets coloured, or the Dog gets a nametag applied (deny the rename permission for nametag-only).
-*	The ability to add currently existing Tamed Wolves to the MyDog system, and register them as new Dogs (interact with them).
-*	Configurable all the way from the sound on LevelUp to the messages displayed (excluding error messages for now...)
+26.x sunucuların Java 25 ile çalıştırılması gerekir. Eklenti, Paper'ın klasik zamanlayıcısını kullandığı için Folia uyumlu olarak işaretlenmemiştir.
 
-### ToDo Feature-list
-To view the list of features, please visit the [project page](https://github.com/users/HeroGamers/projects/1).
+## Kurulum
 
-For new feature requests, please open a GitHub Issue.
+1. Sunucuyu kapatın ve mevcut `plugins/MyDog` klasörünü yedekleyin.
+2. [Son sürümdeki](https://github.com/siberanka/MyDog/releases/latest) `MyDog-*.jar` dosyasını `plugins` klasörüne koyun.
+3. Sunucuyu başlatın.
 
-## Resources
-*	Resource page on [Spigot](https://www.spigotmc.org/resources/mydog.70260/).
-*	Project page on [Bukkit](https://dev.bukkit.org/projects/mydog).
+Vault ile uyumlu ekonomi özellikleri isteğe bağlıdır. Vault ya da bir ekonomi sağlayıcısı yoksa takas komutu devre dışı kalır; diğer özellikler çalışmaya devam eder.
 
-## Permissions
-```YAML
-mydog.*:
-    description: Gives access to all MyDog commands
-    default: false
-mydog.limit.*:
-  description: Give limits to the amount of dogs a player can tame.
-  default: false
-mydog.teleport:
-  description: Player's tamed wolves will teleport to the player
-  default: true
-mydog.help:
-  description: Player can view the MyDog command list
-  default: true
-mydog.putdown:
-  description: Player can kill their Dog with a command
-  default: true
-mydog.comehere:
-  description: Player can force their Dogs to load and teleport to the position of the player
-  default: true
-mydog.dogs:
-  description: Player can get an overview about their Dogs
-  default: true
-mydog.stats:
-  description: Player can view stats about their Dogs
-  default: true
-mydog.rename:
-  description: Player can rename their Dogs
-  default: true
-mydog.sit:
-  description: Player can have dogs sit and stand up
-  default: true
-mydog.setid:
-  description: Player can set a custom ID to their Dogs
-  default: true
-mydog.togglemode:
-  description: Player can toggle dogs between attack and defend mode
-  default: true
-mydog.pet:
-  description: Player can pet their dogs
-  default: true
-mydog.pet.others:
-  description: Player can pet others dogs
-  default: true
-mydog.editlevel:
-  description: Player can set the level of their dogs
-  default: false
-mydog.dead:
-  description: Player can see the list of dead dogs
-  default: true
-mydog.revive:
-  description: Player can revive dead dogs
-  default: true
-mydog.free:
-  description: Player can set their Dogs free
-  default: true
-mydog.trade:
-  description: Players can trade their dogs
-  default: true
-mydog.reload:
-  description: Player can reload the configuration(s)
-  default: false
-mydog.save:
-  description: Player can save the configuration(s)
-  default: false
+## Komutlar
+
+Ana komut yalnızca `/köpek` biçimindedir; `/kopek`, `/dog` veya `/mydog` karşılıkları yoktur.
+
+- `/köpek yardım`
+- `/köpek liste`
+- `/köpek köpekler`
+- `/köpek durum <köpek>`
+- `/köpek saldır <köpek>`
+- `/köpek savun <köpek>`
+- `/köpek otur <köpek|tümü>`
+- `/köpek kalk <köpek|tümü>`
+- `/köpek buraya <köpek|tümü>`
+- `/köpek adlandır <köpek> <yeni ad>`
+- `/köpek kimlik <köpek>`
+- `/köpek seviye <köpek> <seviye>`
+- `/köpek özgür <köpek>`
+- `/köpek uyut <köpek>`
+- `/köpek istatistik <köpek>`
+- `/köpek takas <köpek> <oyuncu> <fiyat>`
+- `/köpek kabul <oyuncu>`
+- `/köpek reddet <oyuncu>`
+- `/köpek kaydet`
+- `/köpek yenile`
+- `/köpek güncelleme`
+
+Oyun içindeki `/köpek yardım` çıktısı yalnızca oyuncunun yetkili olduğu komutları gösterir.
+
+## Güncelleme denetimi
+
+Eklenti, `siberanka/MyDog` deposundaki en son GitHub Release sürümünü başlangıçta ve belirlenen aralıkla HTTPS üzerinden denetler. Yeni sürüm varsa konsola ve sunucuya katılan `mydog.update` yetkili oyunculara bildirim gönderir. Dosya otomatik indirilmez veya çalıştırılmaz.
+
+```yaml
+Settings:
+  UpdateCheck:
+    Enabled: true
+    IntervalHours: 6
 ```
 
-## Bug reports and issues
-Visit the [Issues Tab](https://github.com/HeroGamers/MyDog/issues).
+Yöneticiler `/köpek güncelleme` ile elle denetim yapabilir. Bu özellik `mydog.update` yetkisini gerektirir.
+
+## 1.0.0 geçiş notları
+
+- Eski İngilizce komutlar kaldırıldı; yalnızca yukarıdaki Türkçe komutlar kullanılabilir.
+- Ölü köpek kayıtları ölüm anında kalıcı listeden silinir. Önceki sürümlerden kalan `Dead` veya `isDead` işaretli kayıtlar ilk açılışta temizlenir; bu işlem geri alınamaz.
+- Ölü köpek diriltme özelliği ve ilgili ayarlar/yetkiler kaldırıldı.
+- Konumlar dünya UUID'siyle saklanır; eski dünya adı kayıtları geriye dönük okunur.
+
+## Derleme ve test
+
+Java 21 ve Maven 3.9+ gerekir.
+
+```bash
+mvn clean verify
+mvn -Ppaper-1.21.0 clean verify
+```
+
+Paper 26.2 profili Java 25 ile derlenir:
+
+```bash
+mvn -Ppaper-26.2 clean verify
+```
+
+Her push ve pull request, GitHub Actions üzerinde üç uyumluluk hedefinde de derlenir ve test edilir. `v<proje-sürümü>` etiketi gönderildiğinde testten geçen JAR ve SHA-256 özeti GitHub Releases'a eklenir.
+
+## Yazarlar ve lisans
+
+MyDog, HeroGamers ve siberanka tarafından sürdürülmektedir. Proje [MIT Lisansı](LICENSE) ile yayımlanır.

@@ -16,6 +16,7 @@ public class ParticleUtils {
     }
 
     public void newLevelUpParticle(Entity entity) {
+        if (entity == null || !entity.isValid()) return;
         double r = 0.8;
         new BukkitRunnable() {
             final Particle.DustOptions dustOptions = new Particle.DustOptions(Color.AQUA, 1);
@@ -23,6 +24,10 @@ public class ParticleUtils {
 
             public void run() {
                 Location loc = entity.getLocation();
+                if (!entity.isValid()) {
+                    this.cancel();
+                    return;
+                }
                 loc.setY(loc.getY() + 0.5);
                 t = t + Math.PI / 8;
                 double x = r * Math.cos(t);
@@ -33,8 +38,9 @@ public class ParticleUtils {
                 loc.add(x, y, z);
                 if (loc.getWorld() == null) {
                     this.cancel();
+                    return;
                 }
-                loc.getWorld().spawnParticle(Particle.REDSTONE, loc, 1, dustOptions);
+                loc.getWorld().spawnParticle(Particle.DUST, loc, 1, dustOptions);
                 loc.subtract(x, y, z);
 
                 if (t > Math.PI * 8) {
@@ -49,6 +55,10 @@ public class ParticleUtils {
 
             public void run() {
                 Location loc = entity.getLocation();
+                if (!entity.isValid()) {
+                    this.cancel();
+                    return;
+                }
                 loc.setY(loc.getY() + 0.5);
                 t = t + Math.PI / 8;
                 double x = r * Math.cos(-t);
@@ -59,8 +69,9 @@ public class ParticleUtils {
                 loc.add(x, y, z);
                 if (loc.getWorld() == null) {
                     this.cancel();
+                    return;
                 }
-                loc.getWorld().spawnParticle(Particle.REDSTONE, loc, 1, dustOptions);
+                loc.getWorld().spawnParticle(Particle.DUST, loc, 1, dustOptions);
                 loc.subtract(x, y, z);
 
                 if (t > Math.PI * 8) {
@@ -86,6 +97,7 @@ public class ParticleUtils {
 
                 if (loc.getWorld() == null) {
                     this.cancel();
+                    return;
                 }
                 loc.getWorld().spawnParticle(Particle.FLAME, loc, 1);
 
@@ -99,6 +111,7 @@ public class ParticleUtils {
     }
 
     public void newPettingParticle(Entity entity) {
+        if (entity == null || !entity.isValid()) return;
         double r = 0.8;
 
         new BukkitRunnable() {
@@ -106,6 +119,10 @@ public class ParticleUtils {
 
             public void run() {
                 Location loc = entity.getLocation();
+                if (!entity.isValid()) {
+                    this.cancel();
+                    return;
+                }
                 loc.setY(loc.getY() + 0.5);
                 t = t + Math.PI / 4;
                 double x = r * Math.cos(t);
@@ -116,6 +133,7 @@ public class ParticleUtils {
                 loc.add(x, y, z);
                 if (loc.getWorld() == null) {
                     this.cancel();
+                    return;
                 }
                 loc.getWorld().spawnParticle(Particle.HEART, loc, 1);
                 loc.subtract(x, y, z);

@@ -2,9 +2,13 @@ package dk.fido2603.mydog.listeners;
 
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.objects.LevelFactory.Level;
-import net.md_5.bungee.api.ChatColor;
 import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.utils.TimeUtils;
+import dk.fido2603.mydog.utils.RegistryUtils;
+import dk.fido2603.mydog.utils.ColorUtils;
+import dk.fido2603.mydog.utils.MessageUtils;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 
 import java.util.*;
 
@@ -39,7 +43,7 @@ public class WolfMainListener implements Listener {
         Player owner = (Player) event.getOwner();
 
         if (!MyDog.getDogManager().canTameMoreDogs(owner)) {
-            owner.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
+            owner.sendMessage(MessageUtils.legacy(plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
             event.setCancelled(true);
             return;
         }
@@ -50,23 +54,24 @@ public class WolfMainListener implements Listener {
         BukkitRunnable newTamedDog = new BukkitRunnable() {
             @Override
             public void run() {
+                if (!wolf.isValid() || !wolf.isTamed() || wolf.getOwner() == null
+                        || !owner.getUniqueId().equals(wolf.getOwner().getUniqueId())) return;
                 plugin.logDebug("Running newTamedDog BukkitRunnable...");
                 Dog dog = MyDog.getDogManager().newDog(wolf, owner);
-                plugin.logDebug("New dog! Name: " + dog.getDogName() + " - DogId: " + dog.getDogId() + " - Owner: " + Objects.requireNonNull(plugin.getServer().getPlayer(dog.getOwnerId())).getName() + " - OwnerId: " + dog.getOwnerId());
+                plugin.logDebug("Yeni köpek: " + dog.getDogName() + " - UUID: " + dog.getDogId() + " - Sahip: " + owner.getName());
                 Location dogLocation = dog.getDogLocation();
-                plugin.logDebug("Dog Location = X: " + dogLocation.getX() + " Y: " + dogLocation.getY() + " Z: " + dogLocation.getZ());
+                if (dogLocation != null) plugin.logDebug("Köpek konumu: " + dogLocation);
 
                 if (!dog.updateWolf()) {
-                    plugin.logDebug("Could not set custom dog name, health and attack, cancelling event!");
-                    event.setCancelled(true);
+                    plugin.logDebug("Köpek özellikleri uygulanamadı; kayıt geri alındı.");
+                    MyDog.getDogManager().removeDog(wolf.getUniqueId());
                     return;
                 }
                 plugin.logDebug("Finished setting custom dog name! Tame successful!");
 
-				/*owner.sendMessage(ChatColor.GOLD + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.GOLD + "Congratulations with your new dog, "
-		+ dog.getDogColor() + dog.getDogName() + ChatColor.GOLD + "!");*/
-                String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix()).replace("{dogNameColor}", "&" + dog.getDogColor().getChar()).replace("{dogName}", dog.getDogName());
-                owner.sendMessage(ChatColor.translateAlternateColorCodes('&', newDogString));
+                String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix())
+                        .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor())).replace("{dogName}", dog.getDogName());
+                owner.sendMessage(MessageUtils.legacy(newDogString));
             }
         };
 
@@ -80,28 +85,44 @@ public class WolfMainListener implements Listener {
             return;
         }
 
-        Dog dog = MyDog.getDogManager().getDog(event.getEntity().getUniqueId());
-        Player owner = plugin.getServer().getPlayer(dog.getOwnerId());
+        UUID dogId = event.getEntity().getUniqueId();
+        Dog dog;
+        String dogName;
+        NamedTextColor dogColor;
+        int dogLevel;
+        Date dogBirthday;
+        UUID ownerId;
+        try {
+            dog = MyDog.getDogManager().getDog(dogId);
+            if (dog == null) return;
+            dogName = dog.getDogName();
+            dogColor = dog.getDogColor();
+            dogLevel = dog.getLevel();
+            dogBirthday = dog.getBirthday();
+            ownerId = dog.getOwnerId();
+        } finally {
+            // Bildirim ya da bozuk eski veri hata verse bile ölü kayıt kalmamalıdır.
+            MyDog.getDogManager().dogDied(dogId);
+        }
+        Player owner = plugin.getServer().getPlayer(ownerId);
 
         if (owner != null && owner.isOnline()) {
-            Date dogBirthday = dog.getBirthday();
             Date today = new Date();
             long diff = Math.abs(today.getTime() - dogBirthday.getTime());
             String time = TimeUtils.parseMillisToUFString(diff);
 
             String levelText = "";
             if (plugin.useLevels) {
-                //levelText = ", and got to " + ChatColor.DARK_RED + "Level " + dog.getLevel() + ChatColor.RED + ".";
-                levelText = plugin.deadDogLevelString.replace("{level}", Integer.toString(dog.getLevel()));
+                levelText = plugin.deadDogLevelString.replace("{level}", Integer.toString(dogLevel));
             }
 
-			/*owner.sendMessage(ChatColor.RED + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.RED + "Your dog, " + dog.getDogColor() + dog.getDogName() + ChatColor.RED + 
-					", just passed away... " + dog.getDogColor() + dog.getDogName() + ChatColor.RED + " lived for " + time + levelText);*/
-            String deadDogString = plugin.deadDogString.replace("{chatPrefix}", plugin.getChatPrefix()).replace("{dogNameColor}", "&" + dog.getDogColor().getChar()).replace("{dogName}", dog.getDogName()).replace("{time}", time).replace("{deadDogLevelString}", levelText);
-            owner.sendMessage(ChatColor.translateAlternateColorCodes('&', deadDogString));
+            String deadDogString = plugin.deadDogString.replace("{chatPrefix}", plugin.getChatPrefix())
+                    .replace("{dogNameColor}", ColorUtils.legacyCode(dogColor))
+                    .replace("{dogName}", dogName)
+                    .replace("{time}", time)
+                    .replace("{deadDogLevelString}", levelText);
+            owner.sendMessage(MessageUtils.legacy(deadDogString));
         }
-
-        MyDog.getDogManager().dogDied(event.getEntity().getUniqueId());
     }
 
     @EventHandler
@@ -178,19 +199,18 @@ public class WolfMainListener implements Listener {
         }
 
         // Make the wolf into a dog, if it's tamed
-        if (wolf.isValid() && wolf.isTamed() && wolf.getOwner() != null && wolf.getOwner() instanceof Player) {
-            Player owner = (Player) wolf.getOwner();
-
-            if (!owner.getUniqueId().equals(player.getUniqueId())) {
+        if (wolf.isValid() && wolf.isTamed() && wolf.getOwner() != null) {
+            if (!wolf.getOwner().getUniqueId().equals(player.getUniqueId())) {
                 return 1; // Error
             }
+            Player owner = player;
 
             if (!MyDog.getDogManager().canTameMoreDogs(owner)) {
-                owner.sendMessage(ChatColor.translateAlternateColorCodes('&', plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
+                owner.sendMessage(MessageUtils.legacy(plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
                 return 1; // Error
             }
 
-            String customName = wolf.getCustomName();
+            String customName = MessageUtils.plain(wolf.customName());
             DyeColor collarColor = wolf.getCollarColor();
 
             if ((customName == null || customName.isEmpty()) && collarColor == DyeColor.RED) {
@@ -206,16 +226,18 @@ public class WolfMainListener implements Listener {
                 // Custom name and collar color
                 dog = MyDog.getDogManager().newDog(wolf, owner, customName, collarColor);
             }
-            plugin.logDebug("New already-tamed dog! Name: " + dog.getDogName() + " - DogId: " + dog.getDogId() + " - Owner: " + Objects.requireNonNull(plugin.getServer().getPlayer(dog.getOwnerId())).getName() + " - OwnerId: " + dog.getOwnerId());
+            plugin.logDebug("Önceden evcil köpek kaydedildi: " + dog.getDogName() + " - UUID: " + dog.getDogId() + " - Sahip: " + owner.getName());
             Location dogLocation = dog.getDogLocation();
-            plugin.logDebug("Dog Location = X: " + dogLocation.getX() + " Y: " + dogLocation.getY() + " Z: " + dogLocation.getZ());
+            if (dogLocation != null) plugin.logDebug("Köpek konumu: " + dogLocation);
 
             if (!dog.updateWolf()) {
+                MyDog.getDogManager().removeDog(wolf.getUniqueId());
                 return 1; // Error
             }
 
-            String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix()).replace("{dogNameColor}", "&" + dog.getDogColor().getChar()).replace("{dogName}", dog.getDogName());
-            owner.sendMessage(ChatColor.translateAlternateColorCodes('&', newDogString));
+            String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix())
+                    .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor())).replace("{dogName}", dog.getDogName());
+            owner.sendMessage(MessageUtils.legacy(newDogString));
         }
         return 0; // OK
     }
@@ -270,13 +292,13 @@ public class WolfMainListener implements Listener {
                 health = 10.0;
             }
 
-            AttributeInstance wolfMaxHealth = wolf.getAttribute(Attribute.GENERIC_MAX_HEALTH);
+            AttributeInstance wolfMaxHealth = wolf.getAttribute(RegistryUtils.maxHealth());
 
             if (wolfMaxHealth != null && wolfMaxHealth.getValue() != health) {
                 wolfMaxHealth.setBaseValue(health);
             }
 
-            if (wolf.getHealth() >= 20.0 && wolf.getHealth() < health) {
+            if (wolf.getHealth() < health) {
                 // Avoid health overflow, so get min value
                 wolf.setHealth(Math.min(wolf.getHealth() + healthPoints, health));
                 plugin.logDebug("Gave the dog, " + dog.getDogName() + ", " + healthPoints + " in health.");
@@ -391,8 +413,12 @@ public class WolfMainListener implements Listener {
                 return 2; // Cancel event
             }
 
-            dog.setDogName(item.getItemMeta().getDisplayName());
-            plugin.logDebug("Set the Dog's name to: " + item.getItemMeta().getDisplayName());
+            String displayName = MessageUtils.plain(item.getItemMeta().displayName());
+            if (!dog.setDogName(displayName)) {
+                player.sendMessage(Component.text("İsim 1-16 karakter olmalı ve kontrol karakteri içermemeli.", NamedTextColor.RED));
+                return 2;
+            }
+            plugin.logDebug("Köpeğin adı ayarlandı: " + displayName);
             if (player.getGameMode() != GameMode.CREATIVE) {
                 item.setAmount(item.getAmount() - 1);
             }
@@ -403,48 +429,46 @@ public class WolfMainListener implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onBreedEvent(EntityBreedEvent event) {
-        if (!(event.getEntity() instanceof Wolf) || /*(!MyDog.getDogManager().isDog(event.getMother().getUniqueId())) || (!MyDog.getDogManager().isDog(event.getFather().getUniqueId())) ||*/ !(event.getBreeder() instanceof Player)) {
+        if (!(event.getEntity() instanceof Wolf)
+                || !MyDog.getDogManager().isDog(event.getMother().getUniqueId())
+                || !MyDog.getDogManager().isDog(event.getFather().getUniqueId())
+                || !(event.getBreeder() instanceof Player)) {
             plugin.logDebug("Entity breed return!");
             return;
         }
 
         Wolf wolf = (Wolf) event.getEntity();
-        Player ownerFind;
-
-        if (wolf.getOwner() != null) {
-            ownerFind = (Player) wolf.getOwner();
-        } else {
-            ownerFind = (Player) event.getBreeder();
-        }
-
-        if (ownerFind == null) {
-            plugin.logDebug("Dog owner is null, returning!");
+        final Player owner = (Player) event.getBreeder();
+        if (!MyDog.getDogManager().canTameMoreDogs(owner)) {
+            owner.sendMessage(MessageUtils.legacy(plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
+            event.setCancelled(true);
             return;
         }
-
-        final Player owner = ownerFind;
 
         // Make the task for getting the doggo, we want it to load in first...
         BukkitRunnable newDogBreed = new BukkitRunnable() {
             @Override
             public void run() {
+                if (!wolf.isValid() || !wolf.isTamed()) return;
+                if (wolf.getOwner() == null || !owner.getUniqueId().equals(wolf.getOwner().getUniqueId())) {
+                    wolf.setOwner(owner);
+                }
                 plugin.logDebug("Running newDogBreed BukkitRunnable...");
                 Dog dog = MyDog.getDogManager().newDog(wolf, owner);
-                plugin.logDebug("New dog! Name: " + dog.getDogName() + " - DogId: " + dog.getDogId() + " - Owner: " + Objects.requireNonNull(plugin.getServer().getPlayer(dog.getOwnerId())).getName() + " - OwnerId: " + dog.getOwnerId());
+                plugin.logDebug("Yeni yavru: " + dog.getDogName() + " - UUID: " + dog.getDogId() + " - Sahip: " + owner.getName());
                 Location dogLocation = dog.getDogLocation();
-                plugin.logDebug("Dog Location = X: " + dogLocation.getX() + " Y: " + dogLocation.getY() + " Z: " + dogLocation.getZ());
+                if (dogLocation != null) plugin.logDebug("Köpek konumu: " + dogLocation);
 
                 if (!dog.updateWolf()) {
-                    plugin.logDebug("Could not set custom dog name, health and attack, cancelling event!");
-                    event.setCancelled(true);
+                    plugin.logDebug("Yavru özellikleri uygulanamadı; kayıt geri alındı.");
+                    MyDog.getDogManager().removeDog(wolf.getUniqueId());
                     return;
                 }
                 plugin.logDebug("Finished setting custom dog name! Breed sucessfull!");
 
-				/*owner.sendMessage(ChatColor.GOLD + "" + ChatColor.BOLD + "[" + plugin.getChatPrefix() + "] " + ChatColor.RESET + ChatColor.GOLD + "Congratulations with your new dog, "
-						+ dog.getDogColor() + dog.getDogName() + ChatColor.GOLD + "!");*/
-                String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix()).replace("{dogNameColor}", "&" + dog.getDogColor().getChar()).replace("{dogName}", dog.getDogName());
-                owner.sendMessage(ChatColor.translateAlternateColorCodes('&', newDogString));
+                String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix())
+                        .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor())).replace("{dogName}", dog.getDogName());
+                owner.sendMessage(MessageUtils.legacy(newDogString));
             }
         };
 
@@ -457,15 +481,17 @@ public class WolfMainListener implements Listener {
         for (Entity e : entities) {
             if (e != null && e.getType().equals(EntityType.WOLF)) {
                 String customName = "UNKNOWN NAME";
-                if (e.getCustomName() != null) {
-                    customName = e.getCustomName();
+                Component name = e.customName();
+                if (name != null) {
+                    customName = MessageUtils.plain(name);
                 }
                 MyDog.instance().logDebug("There is a wolf in the loaded chunk! Name: " + customName);
 
                 Wolf dog = (Wolf) e;
                 if (MyDog.getDogManager().isDog(dog.getUniqueId())) {
                     MyDog.instance().logDebug("Updated loaded wolf with health and damage!");
-                    MyDog.getDogManager().getDog(dog.getUniqueId()).updateWolf();
+                    Dog storedDog = MyDog.getDogManager().getDog(dog.getUniqueId());
+                    if (storedDog != null) storedDog.updateWolf();
                 }
             }
         }
@@ -478,17 +504,19 @@ public class WolfMainListener implements Listener {
 //		checkChunkDogs(event.getChunk());
 //	}
 
-    // Load dogs
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void onChunkLoad(ChunkLoadEvent event) {
-        Entity[] entities = event.getChunk().getEntities();
-        if (entities.length != 0) {
-            checkForDogs(entities);
-        }
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        checkForDogs(event.getEntities().toArray(Entity[]::new));
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onEntitiesUnload(EntitiesUnloadEvent event) {
+        if (!plugin.automaticTeleportation) return;
+        MyDog.getTeleportationManager().teleportEntities(event.getEntities(), null, "EntityUnload");
     }
 
     // If the player is teleporting, this would be used in regions that might be loaded already by other players, or spawn regions
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         if (!plugin.automaticTeleportation) {
             return;
@@ -506,33 +534,8 @@ public class WolfMainListener implements Listener {
             }
         }
 
-        if (plugin.experimentalTeleport) {
-            MyDog.getTeleportationManager().teleportEntities(entities, event.getTo(), "PlayerTeleport");
-        } else {
-            new BukkitRunnable() {
-                @Override
-                public void run() {
-                    MyDog.getTeleportationManager().doTeleportEntities(entities, event.getTo());
-                }
-            }.runTaskLater(this.plugin, 3);
-        }
+        MyDog.getTeleportationManager().teleportEntities(entities, event.getTo(), "PlayerTeleport");
 
-    }
-
-    // If a chunk is unloading, check if there are any tameables inside it
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onChunkUnload(ChunkUnloadEvent event) {
-        if (!plugin.automaticTeleportation) {
-            return;
-        }
-
-        List<Entity> entities = Arrays.asList(event.getChunk().getEntities());
-
-        if (plugin.experimentalTeleport) {
-            MyDog.getTeleportationManager().teleportEntities(entities, null, "ChunkUnload");
-        } else {
-            MyDog.getTeleportationManager().doTeleportEntities(entities, null);
-        }
     }
 
     // When a dog enters a portal, deny the teleport, since it's annoying

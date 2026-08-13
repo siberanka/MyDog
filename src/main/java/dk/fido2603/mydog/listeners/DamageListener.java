@@ -8,7 +8,9 @@ import dk.fido2603.mydog.MyDog;
 
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.objects.LevelFactory;
-import net.md_5.bungee.api.ChatColor;
+import dk.fido2603.mydog.utils.RegistryUtils;
+import dk.fido2603.mydog.utils.ColorUtils;
+import dk.fido2603.mydog.utils.MessageUtils;
 
 import org.bukkit.Bukkit;
 import org.bukkit.attribute.Attribute;
@@ -35,7 +37,7 @@ public class DamageListener implements Listener {
 	/**
 	 * EntityDamageEvent Handling for when Dog receives Damage to another Entity.
 	 */
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onWolfReceivesEntityDamage(EntityDamageByEntityEvent e) {
         if (e.getEntity().getType() != EntityType.WOLF || !(MyDog.getDogManager().isDog(e.getEntity().getUniqueId()))) {
             return;
@@ -43,7 +45,7 @@ public class DamageListener implements Listener {
         EntityType type = e.getDamager().getType();
         if (type == EntityType.PLAYER) {
             Dog wolf = MyDog.getDogManager().getDog(e.getEntity().getUniqueId());
-            if (wolf.getOwnerId().equals(e.getDamager().getUniqueId())) {
+            if (wolf != null && wolf.getOwnerId().equals(e.getDamager().getUniqueId())) {
                 e.setCancelled(true);
             }
         }
@@ -57,7 +59,7 @@ public class DamageListener implements Listener {
 	/**
 	 * EntityDamageEvent Handling for when Dog does Damage to another Entity.
 	 */
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onWolfDoesEntityDamage(EntityDamageByEntityEvent e) {
         if (e.getDamager().getType() != EntityType.WOLF || !(MyDog.getDogManager().isDog(e.getDamager().getUniqueId())) || plugin.lifesteal == 0.0D) {
             return;
@@ -71,6 +73,7 @@ public class DamageListener implements Listener {
 
                 Wolf wolf = (Wolf) e.getDamager();
                 Dog dog = MyDog.getDogManager().getDog(wolf.getUniqueId());
+                if (dog == null) return;
 
                 int dogsLevel = dog.getLevel();
                 if (dogsLevel < 1) {
@@ -89,7 +92,7 @@ public class DamageListener implements Listener {
                     health = 10.0;
                 }
 
-                AttributeInstance wolfMaxHealth = wolf.getAttribute(Attribute.GENERIC_MAX_HEALTH);
+                AttributeInstance wolfMaxHealth = wolf.getAttribute(RegistryUtils.maxHealth());
 
                 if (wolfMaxHealth != null && wolfMaxHealth.getValue() != health) {
                     wolfMaxHealth.setBaseValue(health);
@@ -104,7 +107,7 @@ public class DamageListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEntityDeath(EntityDamageEvent event) {
         if (event instanceof EntityDamageByEntityEvent) {
             EntityDamageByEntityEvent damageEvent = (EntityDamageByEntityEvent) event;
@@ -115,117 +118,11 @@ public class DamageListener implements Listener {
 
                 plugin.logDebug("Dog has killed " + event.getEntityType() + " with a final blow dealing " + event.getFinalDamage() + " HP!");
                 if (plugin.useLevels) {
-                    int gainedExp;
-                    switch (event.getEntityType()) {
-                        case BAT:
-                        case AXOLOTL:
-                        case BEE:
-                        case OCELOT:
-                        case CAT:
-                        case PARROT:
-                        case COD:
-                        case CHICKEN:
-                        case FOX:
-                        case SILVERFISH:
-                        case PUFFERFISH:
-                        case RABBIT:
-                        case SALMON:
-                        case SHULKER:
-                        case SLIME:
-                        case SNOWMAN:
-                        case SPIDER:
-                        case ZOMBIE:
-                        case SKELETON:
-                        case SQUID:
-                        case GLOW_SQUID:
-                        case TROPICAL_FISH:
-                        case TURTLE:
-                        case FROG:
-                        case ALLAY:
-                            gainedExp = 5;
-                            break;
-                        case COW:
-                        case MUSHROOM_COW:
-                        case PIG:
-                        case SHEEP:
-                        case WOLF:
-                        case WANDERING_TRADER:
-                        case VILLAGER:
-                        case STRAY:
-                            gainedExp = 8;
-                            break;
-                        case CAVE_SPIDER:
-                        case PANDA:
-                        case CREEPER:
-                        case DROWNED:
-                        case DOLPHIN:
-                        case WITHER_SKELETON:
-                        case STRIDER:
-                        case DONKEY:
-                        case GOAT:
-                        case CAMEL:
-                        case WITCH:
-                        case SKELETON_HORSE:
-                        case VEX:
-                        case VINDICATOR:
-                        case HORSE:
-                        case TRADER_LLAMA:
-                        case HUSK:
-                        case LLAMA:
-                        case MULE:
-                        case ZOMBIE_HORSE:
-                        case ZOMBIE_VILLAGER:
-                        case SNIFFER:
-                        case PIGLIN:
-                        case ZOMBIFIED_PIGLIN:
-                        case POLAR_BEAR:
-                            gainedExp = 20;
-                            break;
-                        case ENDERMITE:
-                        case GUARDIAN:
-                        case MAGMA_CUBE:
-                        case PIGLIN_BRUTE:
-                        case ZOGLIN:
-                        case PHANTOM:
-                        case PILLAGER:
-                        case ENDERMAN:
-                            gainedExp = 40;
-                            break;
-                        case BLAZE:
-                        case EVOKER:
-                        case GHAST:
-                        case HOGLIN:
-                        case ILLUSIONER:
-                            gainedExp = 60;
-                            break;
-                        case IRON_GOLEM:
-                        case RAVAGER:
-                            gainedExp = 70;
-                            break;
-                        case PLAYER:
-                            if (plugin.allowPlayerKillExp) {
-                                gainedExp = 70;
-                            } else {
-                                gainedExp = 0;
-                            }
-                            break;
-                        case ELDER_GUARDIAN:
-                        case GIANT:
-                            gainedExp = 90;
-                            break;
-                        case WITHER:
-                        case WARDEN:
-                        case ENDER_DRAGON:
-                            gainedExp = 200;
-                            break;
-
-                        default:
-                            gainedExp = 0;
-                            break;
-                    }
+                    int gainedExp = experienceFor(event.getEntityType());
 
                     // Give the Dog the experience
                     Dog dog = MyDog.getDogManager().getDog(damageEvent.getDamager().getUniqueId());
+                    if (dog == null) return;
                     plugin.logDebug("Giving " + dog.getDogName() + " " + gainedExp + " experience!");
                     dog.giveExperience(gainedExp);
                 }
@@ -233,10 +130,33 @@ public class DamageListener implements Listener {
         }
     }
 
+    private int experienceFor(EntityType type) {
+        String key = type.getKey().getKey();
+        return switch (key) {
+            case "bat", "axolotl", "bee", "ocelot", "cat", "parrot", "cod", "chicken", "fox",
+                    "silverfish", "pufferfish", "rabbit", "salmon", "shulker", "slime", "snow_golem",
+                    "spider", "zombie", "skeleton", "squid", "glow_squid", "tropical_fish", "turtle",
+                    "frog", "allay" -> 5;
+            case "cow", "mooshroom", "pig", "sheep", "wolf", "wandering_trader", "villager", "stray" -> 8;
+            case "cave_spider", "panda", "creeper", "drowned", "dolphin", "wither_skeleton", "strider",
+                    "donkey", "goat", "camel", "witch", "skeleton_horse", "vex", "vindicator", "horse",
+                    "trader_llama", "husk", "llama", "mule", "zombie_horse", "zombie_villager", "sniffer",
+                    "piglin", "zombified_piglin", "polar_bear" -> 20;
+            case "endermite", "guardian", "magma_cube", "piglin_brute", "zoglin", "phantom", "pillager",
+                    "enderman" -> 40;
+            case "blaze", "evoker", "ghast", "hoglin", "illusioner" -> 60;
+            case "iron_golem", "ravager" -> 70;
+            case "player" -> plugin.allowPlayerKillExp ? 70 : 0;
+            case "elder_guardian", "giant" -> 90;
+            case "wither", "warden", "ender_dragon" -> 200;
+            default -> 0;
+        };
+    }
+
 	/**
 	 * Handles the EntityDamageEvent for checking damage dealt to a Dog entity by every damage source.
 	 */
-	@EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onEntityDamage(EntityDamageEvent e) {
 		boolean isReceiverWolf = e.getEntity().getType() == EntityType.WOLF;
 		boolean isWolfDog = MyDog.getDogManager().isDog(e.getEntity().getUniqueId());
@@ -247,6 +167,9 @@ public class DamageListener implements Listener {
 
 		Wolf wolf = (Wolf) e.getEntity();
 		Dog dog = MyDog.getDogManager().getDog(wolf.getUniqueId());
+		if (dog == null) {
+			return;
+		}
 
 		if (plugin.isLowHealthMessageEnabled) {
 			// Low Health Check
@@ -279,10 +202,10 @@ public class DamageListener implements Listener {
 				if (now - lastMessage >= cooldownMillis) {
 					Player player = Bukkit.getPlayer(dog.getOwnerId());
 					if (player != null && player.isOnline()) {
-						player.sendMessage(ChatColor.translateAlternateColorCodes('&',
+						player.sendMessage(MessageUtils.legacy(
 								plugin.dogLowHealthString
 										.replace("{chatPrefix}", plugin.getChatPrefix())
-										.replace("{dogNameColor}", "&" + dog.getDogColor().getChar())
+										.replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor()))
 										.replace("{dogName}", dog.getDogName())
 										.replace("{health}", String.valueOf(Math.round(healthAfterDamage)))
 						));

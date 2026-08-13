@@ -24,8 +24,8 @@ public class DistanceTask implements Runnable {
 
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             for (Dog dog : MyDog.getDogManager().getAliveDogs((player.getUniqueId()))) {
-                Wolf wolf = (Wolf) plugin.getServer().getEntity(dog.getDogId());
-                if (wolf != null && !wolf.isSitting()) {
+                Entity dogEntity = plugin.getServer().getEntity(dog.getDogId());
+                if (dogEntity instanceof Wolf wolf && !wolf.isSitting()) {
                     double distance;
                     // if they are in two seperate worlds, it's safe to say that the distance is above 30 lol
                     if (!player.getWorld().getUID().equals(wolf.getWorld().getUID())) {
@@ -36,18 +36,12 @@ public class DistanceTask implements Runnable {
 
                     // A quick dirty check for ground below player
                     if (distance >= 30.0 && player.getLocation().getBlock().getRelative(BlockFace.DOWN).getType().isSolid()) {
-                        if (!plugin.experimentalTeleport) {
-                            wolf.teleport(player);
-                        } else {
-                            entities.add(wolf);
-                        }
+                        entities.add(wolf);
                     }
                 }
             }
         }
 
-        if (plugin.experimentalTeleport) {
-            MyDog.getTeleportationManager().teleportEntities(entities, null, "DistanceChecker");
-        }
+        MyDog.getTeleportationManager().teleportEntities(entities, null, "DistanceChecker");
     }
 }

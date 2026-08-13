@@ -12,27 +12,14 @@ public class TimeUtils {
         long days = TimeUnit.MILLISECONDS.toDays(millis);
         long hours = TimeUnit.MILLISECONDS.toHours(millis);
         long minutes = TimeUnit.MILLISECONDS.toMinutes(millis);
-        String d = "days";
-        String h = "hours";
-        String m = "minutes";
+        String d = "gün";
+        String h = "saat";
+        String m = "dakika";
 
         if (days > 0) {
-            // For the grammar <3
-            if (days == 1) {
-                d = "day";
-            }
             if ((hours - TimeUnit.DAYS.toHours(days)) > 0) {
-                // For the grammar <3
-                if ((hours - TimeUnit.DAYS.toHours(days)) == 1) {
-                    h = "hour";
-                }
                 if ((minutes - TimeUnit.HOURS.toMinutes(hours)) > 0) {
-                    // For the grammar <3
-                    if ((minutes - TimeUnit.HOURS.toMinutes(hours)) == 1) {
-                        m = "minute";
-                    }
-                    // Send the return string
-                    return String.format("%d %s, %d %s and %d %s", days, d, hours - TimeUnit.DAYS.toHours(days), h, minutes - TimeUnit.HOURS.toMinutes(hours), m);
+                    return String.format("%d %s, %d %s ve %d %s", days, d, hours - TimeUnit.DAYS.toHours(days), h, minutes - TimeUnit.HOURS.toMinutes(hours), m);
                 }
                 // Send the return string
                 return String.format("%d %s, %d %s", days, d, hours - TimeUnit.DAYS.toHours(days), h);
@@ -41,26 +28,12 @@ public class TimeUtils {
             return String.format("%d %s", days, d);
         }
         if (hours > 0) {
-            // For the grammar <3
-            if ((hours - TimeUnit.DAYS.toHours(days)) == 1) {
-                h = "hour";
-            }
             if ((minutes - TimeUnit.HOURS.toMinutes(hours)) > 0) {
-                // For the grammar <3
-                if ((minutes - TimeUnit.HOURS.toMinutes(hours)) == 1) {
-                    m = "minute";
-                }
-                // Send the return string
-                return String.format("%d %s and %d %s", hours, h, minutes - TimeUnit.HOURS.toMinutes(hours), m);
+                return String.format("%d %s ve %d %s", hours, h, minutes - TimeUnit.HOURS.toMinutes(hours), m);
             }
             // Send the return string
             return String.format("%d %s", hours, h);
         }
-        // For the grammar <3
-        if ((minutes - TimeUnit.HOURS.toMinutes(hours)) == 1) {
-            m = "minute";
-        }
-        // Send the return string
         return String.format("%d %s", minutes, m);
     }
 }

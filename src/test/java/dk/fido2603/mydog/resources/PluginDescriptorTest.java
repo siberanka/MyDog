@@ -1,0 +1,32 @@
+package dk.fido2603.mydog.resources;
+
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PluginDescriptorTest {
+    @Test
+    void descriptorPublishesOnlyTurkishBaseCommand() throws IOException {
+        try (var stream = getClass().getClassLoader().getResourceAsStream("plugin.yml")) {
+            assertNotNull(stream);
+            String descriptor = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(descriptor.contains("  köpek:\n"));
+            assertFalse(descriptor.contains("  kopek:\n"));
+            assertFalse(descriptor.contains("  mydog:\n"));
+            assertFalse(descriptor.contains("aliases:"));
+
+            YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(descriptor));
+            assertEquals(List.of("HeroGamers", "siberanka"), yaml.getStringList("authors"));
+            assertTrue(yaml.isConfigurationSection("commands.köpek"));
+            assertEquals(List.of("köpek"), yaml.getConfigurationSection("commands").getKeys(false).stream().toList());
+            assertFalse(yaml.contains("permissions.mydog.revive"));
+            assertTrue(yaml.getBoolean("permissions.mydog.all.children.mydog.update"));
+        }
+    }
+}
