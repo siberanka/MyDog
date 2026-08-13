@@ -143,8 +143,8 @@ public final class CommandManager {
             case SAVE -> save(sender);
             case UPDATE -> checkUpdate(sender);
             case DOGS -> withPlayer(sender, "mydog.dogs", player -> listDogs(player, sender));
-            case PUT_DOWN -> withDogs(sender, args, "mydog.putdown", this::putDown);
-            case FREE -> withDog(sender, args, "mydog.free", this::release);
+            case PUT_DOWN -> withDogs(sender, args, "mydog.putdown", 513, this::putDown);
+            case FREE -> withDogs(sender, args, "mydog.free", 513, this::release);
             case STATS -> withDog(sender, args, "mydog.stats", this::showStats);
             case HEAL -> withDogs(sender, args, "mydog.heal", this::heal);
             case COME_HERE -> withDogs(sender, args, "mydog.comehere", this::comeHere);
@@ -292,16 +292,65 @@ public final class CommandManager {
         if (limitReached) reply(player, "command.putdown-limit");
     }
 
-    private void release(Player player, Dog dog) {
-        Wolf wolf = dog.getWolf();
-        if (wolf != null) {
-            wolf.customName(null);
-            wolf.setCustomNameVisible(false);
-            wolf.setSitting(false);
-            wolf.setTamed(false);
+    private void release(Player player, List<Dog> dogs) {
+        int released = 0;
+        int unloaded = 0;
+        int failed = 0;
+        int examined = 0;
+        boolean limitReached = false;
+        Dog singleReleasedDog = null;
+        for (Dog dog : dogs) {
+            if (examined++ >= 512) {
+                limitReached = true;
+                break;
+            }
+            if (!player.getUniqueId().equals(dog.getOwnerId())) {
+                failed++;
+                continue;
+            }
+            Wolf wolf = dog.getWolf();
+            if (wolf == null || !wolf.isValid() || wolf.isDead()) {
+                unloaded++;
+                continue;
+            }
+            try {
+                wolf.customName(null);
+                wolf.setCustomNameVisible(false);
+                wolf.setSitting(false);
+                wolf.setTamed(false);
+                if (MyDog.getDogManager().removeDog(dog.getDogId(), false)) {
+                    released++;
+                    singleReleasedDog = dog;
+                } else {
+                    failed++;
+                }
+            } catch (RuntimeException exception) {
+                failed++;
+                if (MyDog.getDogManager().isDog(dog.getDogId())) {
+                    try {
+                        wolf.setTamed(true);
+                        wolf.setOwner(player);
+                        dog.setDogCustomName();
+                    } catch (RuntimeException rollbackException) {
+                        exception.addSuppressed(rollbackException);
+                    }
+                }
+                plugin.getDiagnostics().error("RELEASE_DOG_FAILED",
+                        "Köpek özgür bırakılırken işlem tamamlanamadı; kayıt korundu.",
+                        Map.of("playerUuid", player.getUniqueId(), "wolfUuid", dog.getDogId()), exception);
+            }
         }
-        MyDog.getDogManager().removeDog(dog.getDogId());
-        reply(player, "command.release-success", "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
+        if (released > 0) MyDog.getDogManager().save();
+        if (released == 1 && dogs.size() == 1) {
+            reply(player, "command.release-success", "dogName",
+                    Component.text(singleReleasedDog.getDogName(), singleReleasedDog.getDogColor()));
+        } else if (released > 0) {
+            reply(player, "command.release-result", "count", released);
+        }
+        if (unloaded > 0) reply(player, "command.release-unloaded-count", "count", unloaded);
+        if (failed > 0) reply(player, "command.release-failed-count", "count", failed);
+        if (released == 0 && unloaded == 0 && failed == 0) reply(player, "command.release-none");
+        if (limitReached) reply(player, "command.release-limit");
     }
 
     private void setSitting(CommandSender sender, List<Dog> dogs, boolean sitting) {
@@ -545,6 +594,10 @@ public final class CommandManager {
     }
 
     private void withDogs(CommandSender sender, String[] args, String permission, DogsAction action) {
+        withDogs(sender, args, permission, Integer.MAX_VALUE, action);
+    }
+
+    private void withDogs(CommandSender sender, String[] args, String permission, int allLimit, DogsAction action) {
         withPlayer(sender, permission, player -> {
             if (args.length != 2) {
                 reply(sender, "command.dog-id-or-all-required");
@@ -553,6 +606,7 @@ public final class CommandManager {
             List<Dog> dogs;
             if (normalize(args[1]).equals("tümü")) {
                 dogs = sortedDogs(player);
+                if (dogs.size() > allLimit) dogs = new ArrayList<>(dogs.subList(0, allLimit));
             } else {
                 Dog dog = findDog(player, args[1]);
                 if (dog == null) return;
@@ -646,9 +700,7 @@ public final class CommandManager {
                     CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
                     CommandSettings.Action.TRADE).contains(action)) {
                 for (Dog dog : sortedDogs(player)) candidates.add(Integer.toString(dog.getIdentifier()));
-                if (Set.of(CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
-                        CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
-                        CommandSettings.Action.DEFENCE, CommandSettings.Action.PUT_DOWN).contains(action)) {
+                if (supportsAll(action)) {
                     candidates.add("tümü");
                 }
             }
@@ -661,6 +713,12 @@ public final class CommandManager {
         StringUtil.copyPartialMatches(args[args.length - 1], candidates, completions);
         Collections.sort(completions);
         return completions;
+    }
+
+    static boolean supportsAll(CommandSettings.Action action) {
+        return Set.of(CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
+                CommandSettings.Action.STAND, CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE,
+                CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE).contains(action);
     }
 
     private void addIfPermitted(CommandSender sender, List<String> target, String permission,

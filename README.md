@@ -75,7 +75,7 @@ Commands:
 - `/köpek adlandır <köpek> <yeni ad>`
 - `/köpek kimlik <köpek> <yeni-kimlik>`
 - `/köpek seviye <köpek> <seviye>`
-- `/köpek özgür <köpek>`
+- `/köpek özgür <köpek|tümü>`
 - `/köpek uyut <köpek|tümü>`
 - `/köpek istatistik <köpek>`
 - `/köpek takas <köpek> <oyuncu> <fiyat>`
@@ -133,6 +133,8 @@ Settings:
 `/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog yükleme tamamlandığında kendi plugin chunk ticket'ını `finally`/watchdog korumasıyla kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
 
 `/köpek uyut tümü`, kimlik sırasındaki en çok 512 yüklü köpeği uyutur. Kapalı chunk'lar bu geri döndürülemez işlem için açılmaz; yüklü olmayan köpeklerin kayıtları korunur ve oyuncuya sayısı bildirilir.
+
+`/köpek özgür tümü`, kimlik sırasındaki en çok 512 yüklü köpeği sahipsiz bırakır. Kapalı chunk'lar açılmaz; varlığı doğrulanamayan köpeklerin kayıtları, hâlâ evcil ama yönetilemez bir kurt oluşturmamak için korunur ve oyuncuya sayısı bildirilir.
 
 ## Diğer mob ve model eklentileri
 

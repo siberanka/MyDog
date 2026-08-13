@@ -1,5 +1,10 @@
 # Değişiklik günlüğü
 
+## 1.2.1 - 2026-08-13
+
+- `/köpek özgür tümü` eklendi; en çok 512 yüklü köpeği sahiplik doğrulamasıyla özgür bırakır.
+- Yüklü olmayan köpekler, evcil fakat yönetilemez varlıklar oluşturmamak için değiştirilmez ve kayıtları korunur.
+
 ## 1.2.0 - 2026-08-13
 
 - Modern Vanilla `wolf_food` etiketindeki 18 malzeme sıralı `DogSettings.HealingMaterials` listesiyle yapılandırılabilir hale getirildi; komut ve doğrudan besleme aynı doğrulanmış listeyi kullanır.

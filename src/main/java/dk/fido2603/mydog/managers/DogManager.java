@@ -105,13 +105,19 @@ public class DogManager {
     }
 
     public void removeDog(UUID dogId) {
+        removeDog(dogId, true);
+    }
+
+    public boolean removeDog(UUID dogId, boolean saveImmediately) {
         if (dogId != null && dogsConfig.contains(dogId.toString())) {
             var entity = plugin.getServer().getEntity(dogId);
             if (entity instanceof Wolf wolf) MyDog.getCompatibilityManager().cleanup(wolf);
             dogsConfig.set(dogId.toString(), null);
             dogTrades.entrySet().removeIf(entry -> dogId.equals(entry.getValue().dogId()));
-            save();
+            if (saveImmediately) save();
+            return true;
         }
+        return false;
     }
 
     public void dogDied(UUID dogId) {

@@ -34,6 +34,12 @@ class CommandManagerTest {
         assertFalse(commandMap.getKnownCommands().containsValue(command));
     }
 
+    @Test
+    void freeCommandSupportsAllSelector() {
+        assertTrue(CommandManager.supportsAll(CommandSettings.Action.FREE));
+        assertFalse(CommandManager.supportsAll(CommandSettings.Action.RENAME));
+    }
+
     /** Mirrors Paper 26.x: key-based removal works, but entrySet iterator removal does not. */
     private static final class NoIteratorRemovalMap<K, V> extends AbstractMap<K, V> {
         private final Map<K, V> values = new HashMap<>();
