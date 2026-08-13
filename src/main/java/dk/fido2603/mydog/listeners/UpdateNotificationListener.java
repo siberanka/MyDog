@@ -2,8 +2,6 @@ package dk.fido2603.mydog.listeners;
 
 import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.update.UpdateChecker;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -38,9 +36,8 @@ public final class UpdateNotificationListener implements Listener {
     private void notifyIfNeeded(UUID playerId, UpdateChecker.Result result) {
         var player = plugin.getServer().getPlayer(playerId);
         if (player != null && player.isOnline() && player.hasPermission("mydog.update") && result.updateAvailable()) {
-            player.sendMessage(Component.text("[MyDog] ", NamedTextColor.GOLD)
-                    .append(Component.text("Yeni sürüm hazır: " + result.latestVersion() + " — "
-                            + UpdateChecker.RELEASES_URI, NamedTextColor.YELLOW)));
+            MyDog.getLanguageManager().send(player, "update.join-notification",
+                    "version", result.latestVersion(), "url", UpdateChecker.RELEASES_URI);
         }
     }
 }

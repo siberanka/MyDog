@@ -4,15 +4,15 @@ import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.objects.LevelFactory.Level;
 import dk.fido2603.mydog.update.UpdateChecker;
-import dk.fido2603.mydog.utils.MessageUtils;
 import dk.fido2603.mydog.utils.RegistryUtils;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.command.Command;
+import org.bukkit.command.CommandMap;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
 import org.bukkit.util.StringUtil;
@@ -25,108 +25,183 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 public final class CommandManager {
     private static final Locale TURKISH = Locale.forLanguageTag("tr-TR");
-    private static final Component PREFIX = Component.text("[MyDog] ", NamedTextColor.AQUA);
     private static final double MAX_TRADE_PRICE = 1_000_000_000_000D;
 
     private final MyDog plugin;
+    private CommandSettings settings = CommandSettings.defaultsOnly();
+    private Command registeredCommand;
 
     public CommandManager(MyDog plugin) {
         this.plugin = plugin;
     }
 
+    public void reloadConfiguration(FileConfiguration config) {
+        CommandMap commandMap = plugin.getServer().getCommandMap();
+        unregisterDynamicCommand(commandMap);
+
+        settings = CommandSettings.load(config, message -> plugin.getLogger().warning(message));
+        String dynamicName;
+        LinkedHashSet<String> aliases = new LinkedHashSet<>();
+        if (settings.main().equals("köpek")) {
+            if (settings.aliases().isEmpty()) return;
+            dynamicName = settings.aliases().getFirst();
+            aliases.addAll(settings.aliases().subList(1, settings.aliases().size()));
+        } else {
+            dynamicName = settings.main();
+            aliases.addAll(settings.aliases());
+        }
+        aliases.remove(dynamicName);
+        registeredCommand = new ConfiguredDogCommand(dynamicName, List.copyOf(aliases));
+        boolean directNameRegistered = commandMap.register("köpek", registeredCommand);
+        if (!directNameRegistered) {
+            plugin.getLogger().warning("/" + dynamicName
+                    + " başka bir eklenti tarafından kullanılıyor; /köpek:" + dynamicName
+                    + " ve çakışmayan takma adlar kullanılabilir.");
+        }
+    }
+
+    public void writeConfiguration(FileConfiguration config) {
+        settings.write(config);
+    }
+
+    public void close() {
+        unregisterDynamicCommand(plugin.getServer().getCommandMap());
+    }
+
+    private void unregisterDynamicCommand(CommandMap commandMap) {
+        if (registeredCommand == null) return;
+        Command command = registeredCommand;
+        unregisterCommand(commandMap, command);
+        registeredCommand = null;
+    }
+
+    static void unregisterCommand(CommandMap commandMap, Command command) {
+        command.unregister(commandMap);
+        commandMap.getKnownCommands().entrySet().removeIf(entry -> entry.getValue() == command);
+    }
+
+    public Map<String, Component> languagePlaceholders() {
+        Map<String, Component> values = new LinkedHashMap<>();
+        values.put("command", Component.text(settings.main()));
+        values.put("help", label(CommandSettings.Action.HELP));
+        values.put("dogs", label(CommandSettings.Action.DOGS));
+        values.put("stats", label(CommandSettings.Action.STATS));
+        values.put("comeHere", label(CommandSettings.Action.COME_HERE));
+        values.put("attack", label(CommandSettings.Action.ATTACK));
+        values.put("defence", label(CommandSettings.Action.DEFENCE));
+        values.put("sit", label(CommandSettings.Action.SIT));
+        values.put("stand", label(CommandSettings.Action.STAND));
+        values.put("rename", label(CommandSettings.Action.RENAME));
+        values.put("free", label(CommandSettings.Action.FREE));
+        values.put("putDown", label(CommandSettings.Action.PUT_DOWN));
+        values.put("setId", label(CommandSettings.Action.SET_ID));
+        values.put("setLevel", label(CommandSettings.Action.SET_LEVEL));
+        values.put("trade", label(CommandSettings.Action.TRADE));
+        values.put("accept", label(CommandSettings.Action.ACCEPT));
+        values.put("deny", label(CommandSettings.Action.DENY));
+        values.put("reload", label(CommandSettings.Action.RELOAD));
+        values.put("save", label(CommandSettings.Action.SAVE));
+        values.put("update", label(CommandSettings.Action.UPDATE));
+        return Map.copyOf(values);
+    }
+
+    private Component label(CommandSettings.Action action) {
+        return Component.text(settings.primary(action));
+    }
+
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!command.getName().equals("köpek")) return true;
         if (args.length == 0) {
             showOverview(sender);
             return true;
         }
 
-        String subCommand = normalize(args[0]);
-        switch (subCommand) {
-            case "yardım" -> showHelp(sender);
-            case "yenile" -> reload(sender);
-            case "kaydet" -> save(sender);
-            case "güncelleme" -> checkUpdate(sender);
-            case "liste", "köpekler" -> withPlayer(sender, "mydog.dogs", player -> listDogs(player, sender));
-            case "uyut" -> withDog(sender, args, "mydog.putdown", this::putDown);
-            case "özgür" -> withDog(sender, args, "mydog.free", this::release);
-            case "durum", "istatistik" -> withDog(sender, args, "mydog.stats", this::showStats);
-            case "buraya" -> withDogs(sender, args, "mydog.comehere", this::comeHere);
-            case "otur" -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, true));
-            case "kalk" -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, false));
-            case "saldır" -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, true));
-            case "savun" -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, false));
-            case "adlandır" -> rename(sender, args);
-            case "kimlik" -> setIdentifier(sender, args);
-            case "seviye" -> setLevel(sender, args);
-            case "takas" -> trade(sender, args);
-            case "kabul" -> acceptTrade(sender);
-            case "reddet" -> denyTrade(sender);
-            default -> error(sender, "Bilinmeyen komut. Komutlar için /köpek yardım yaz.");
+        CommandSettings.Action action = settings.action(args[0]);
+        if (action == null) {
+            reply(sender, "general.unknown-command");
+            return true;
+        }
+        switch (action) {
+            case HELP -> showHelp(sender);
+            case RELOAD -> reload(sender);
+            case SAVE -> save(sender);
+            case UPDATE -> checkUpdate(sender);
+            case DOGS -> withPlayer(sender, "mydog.dogs", player -> listDogs(player, sender));
+            case PUT_DOWN -> withDog(sender, args, "mydog.putdown", this::putDown);
+            case FREE -> withDog(sender, args, "mydog.free", this::release);
+            case STATS -> withDog(sender, args, "mydog.stats", this::showStats);
+            case COME_HERE -> withDogs(sender, args, "mydog.comehere", this::comeHere);
+            case SIT -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, true));
+            case STAND -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, false));
+            case ATTACK -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, true));
+            case DEFENCE -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, false));
+            case RENAME -> rename(sender, args);
+            case SET_ID -> setIdentifier(sender, args);
+            case SET_LEVEL -> setLevel(sender, args);
+            case TRADE -> trade(sender, args);
+            case ACCEPT -> acceptTrade(sender);
+            case DENY -> denyTrade(sender);
         }
         return true;
     }
 
     private void showOverview(CommandSender sender) {
-        sender.sendMessage(Component.text("---------------- " + plugin.getPluginMeta().getDisplayName() + " ----------------", NamedTextColor.YELLOW));
-        sender.sendMessage(Component.text("Yazarlar: HeroGamers, siberanka", NamedTextColor.AQUA));
+        send(sender, "overview.title", "version", plugin.getPluginMeta().getVersion());
         if (sender instanceof Player player) {
-            sender.sendMessage(Component.text("Kayıtlı köpek sayın: ", NamedTextColor.AQUA)
-                    .append(Component.text(MyDog.getDogManager().dogsOwned(player), NamedTextColor.WHITE)));
+            send(sender, "overview.dog-count", "count", MyDog.getDogManager().dogsOwned(player));
         }
-        sender.sendMessage(MessageUtils.legacy("&bKomutlar: &f/köpek yardım"));
+        send(sender, "overview.help-hint");
     }
 
     private void showHelp(CommandSender sender) {
-        sender.sendMessage(Component.text("---------------- MyDog komutları ----------------", NamedTextColor.YELLOW));
-        help(sender, "mydog.help", "/köpek yardım", "Bu listeyi gösterir.");
-        help(sender, "mydog.dogs", "/köpek liste", "Köpeklerini listeler.");
-        help(sender, "mydog.stats", "/köpek durum <kimlik>", "Köpek bilgilerini gösterir.");
-        help(sender, "mydog.comehere", "/köpek buraya <kimlik|tümü>", "Köpeklerini yanına çağırır.");
-        help(sender, "mydog.sit", "/köpek otur|kalk <kimlik|tümü>", "Köpeklerinin duruşunu değiştirir.");
-        help(sender, "mydog.togglemode", "/köpek saldır|savun <kimlik|tümü>", "Davranış kipini değiştirir.");
-        help(sender, "mydog.rename", "/köpek adlandır <kimlik> <ad>", "Köpeğini adlandırır.");
-        help(sender, "mydog.setid", "/köpek kimlik <kimlik> <yeni-kimlik>", "Liste kimliğini değiştirir.");
-        help(sender, "mydog.putdown", "/köpek uyut <kimlik>", "Köpeğini öldürür ve kaydını siler.");
-        help(sender, "mydog.free", "/köpek özgür <kimlik>", "Köpeğini sahipsiz bırakır.");
-        help(sender, "mydog.trade", "/köpek takas <kimlik> <oyuncu> [fiyat]", "Takas isteği yollar.");
-        help(sender, "mydog.trade", "/köpek kabul | /köpek reddet", "Bekleyen takası yanıtlar.");
-        help(sender, "mydog.editlevel", "/köpek seviye <kimlik> <seviye>", "Köpek seviyesini ayarlar.");
-        help(sender, "mydog.update", "/köpek güncelleme", "GitHub Releases üzerinden sürümü denetler.");
-        help(sender, "mydog.reload", "/köpek yenile", "Yapılandırmayı yeniler.");
-        help(sender, "mydog.save", "/köpek kaydet", "Yapılandırmayı ve köpekleri kaydeder.");
+        send(sender, "help.title");
+        help(sender, "mydog.help", "help.yardım");
+        help(sender, "mydog.dogs", "help.liste");
+        help(sender, "mydog.stats", "help.durum");
+        help(sender, "mydog.comehere", "help.çağır");
+        help(sender, "mydog.sit", "help.otur");
+        help(sender, "mydog.togglemode", "help.kip");
+        help(sender, "mydog.rename", "help.adlandır");
+        help(sender, "mydog.setid", "help.kimlik");
+        help(sender, "mydog.putdown", "help.uyut");
+        help(sender, "mydog.free", "help.özgür");
+        help(sender, "mydog.trade", "help.takas");
+        help(sender, "mydog.trade", "help.takas-yanıt");
+        help(sender, "mydog.editlevel", "help.seviye");
+        help(sender, "mydog.update", "help.güncelleme");
+        help(sender, "mydog.reload", "help.yenile");
+        help(sender, "mydog.save", "help.kaydet");
     }
 
-    private void help(CommandSender sender, String permission, String usage, String description) {
-        if (sender.hasPermission(permission)) {
-            sender.sendMessage(Component.text(usage, NamedTextColor.AQUA)
-                    .append(Component.text(" — " + description, NamedTextColor.WHITE)));
-        }
+    private void help(CommandSender sender, String permission, String key) {
+        if (sender.hasPermission(permission)) send(sender, key);
     }
 
     private void reload(CommandSender sender) {
         if (!requirePermission(sender, "mydog.reload")) return;
         plugin.reloadSettings();
         plugin.restartUpdateChecker();
-        success(sender, "Yapılandırma yeniden yüklendi.");
+        reply(sender, "command.reload-success");
     }
 
     private void save(CommandSender sender) {
         if (!requirePermission(sender, "mydog.save")) return;
         plugin.saveSettings();
-        success(sender, "Yapılandırma ve köpek verileri kaydedildi.");
+        reply(sender, "command.save-success");
     }
 
     private void checkUpdate(CommandSender sender) {
         if (!requirePermission(sender, "mydog.update")) return;
         if (!plugin.isUpdateCheckEnabled() || plugin.getUpdateChecker() == null) {
-            error(sender, "Güncelleme denetimi yapılandırmada kapalı.");
+            reply(sender, "command.update-disabled");
             return;
         }
-        success(sender, "GitHub Releases denetleniyor...");
+        reply(sender, "command.update-checking");
         plugin.getUpdateChecker().checkNow().thenAccept(result -> {
             if (!plugin.isEnabled()) return;
             plugin.getServer().getScheduler().runTask(plugin, () -> sendUpdateResult(sender, result));
@@ -135,20 +210,20 @@ public final class CommandManager {
 
     private void sendUpdateResult(CommandSender sender, UpdateChecker.Result result) {
         if (result.updateAvailable()) {
-            sender.sendMessage(Component.text("[MyDog] Yeni sürüm: " + result.latestVersion()
-                    + " — " + UpdateChecker.RELEASES_URI, NamedTextColor.GOLD));
+            reply(sender, "command.update-available", "version", result.latestVersion(),
+                    "url", UpdateChecker.RELEASES_URI);
         } else if (result.failed()) {
-            error(sender, "Güncelleme denetlenemedi. Ayrıntı için konsolu incele.");
+            reply(sender, "command.update-failed");
         } else {
-            success(sender, "Kullandığın sürüm güncel.");
+            reply(sender, "command.update-current");
         }
     }
 
     private void listDogs(Player player, CommandSender sender) {
         List<Dog> dogs = sortedDogs(player);
-        sender.sendMessage(Component.text("---------------- Köpeklerin ----------------", NamedTextColor.YELLOW));
+        send(sender, "command.list-title");
         if (dogs.isEmpty()) {
-            sender.sendMessage(Component.text("Listende köpek yok.", NamedTextColor.GRAY));
+            send(sender, "command.list-empty");
             return;
         }
         DecimalFormat decimal = new DecimalFormat("0.#");
@@ -158,22 +233,21 @@ public final class CommandManager {
             if (wolf != null) {
                 AttributeInstance maximum = wolf.getAttribute(RegistryUtils.maxHealth());
                 double maxHealth = maximum == null ? wolf.getHealth() : maximum.getValue();
-                health = Component.text(" (Can: " + decimal.format(wolf.getHealth()) + "/" + decimal.format(maxHealth) + ")", NamedTextColor.BLUE);
+                health = plugin.getLanguageManager().message("command.list-health",
+                        "health", decimal.format(wolf.getHealth()), "maxHealth", decimal.format(maxHealth));
             }
-            sender.sendMessage(Component.text("#" + dog.getIdentifier(), NamedTextColor.AQUA)
-                    .append(Component.text(" — ", NamedTextColor.WHITE))
-                    .append(Component.text(dog.getDogName(), dog.getDogColor()))
-                    .append(health));
+            send(sender, "command.list-entry", "id", dog.getIdentifier(),
+                    "dogName", Component.text(dog.getDogName(), dog.getDogColor()), "health", health);
         }
     }
 
     private void putDown(Player player, Dog dog) {
         Wolf wolf = dog.getWolf();
         if (wolf == null) {
-            error(player, "Köpek yüklü değil; güvenli biçimde uyutulamadı.");
+            reply(player, "command.putdown-unloaded");
             return;
         }
-        success(player, "Üzgünüm dostum...");
+        reply(player, "command.putdown-success");
         wolf.setHealth(0.0D);
     }
 
@@ -186,7 +260,7 @@ public final class CommandManager {
             wolf.setTamed(false);
         }
         MyDog.getDogManager().removeDog(dog.getDogId());
-        success(player, dog.getDogName() + " özgür bırakıldı ve listeden silindi.");
+        reply(player, "command.release-success", "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
     }
 
     private void setSitting(CommandSender sender, List<Dog> dogs, boolean sitting) {
@@ -197,33 +271,38 @@ public final class CommandManager {
                 changed++;
             }
         }
-        success(sender, changed + " köpek " + (sitting ? "oturdu." : "ayağa kalktı."));
+        reply(sender, "command.sitting-result", "count", changed,
+                "state", plugin.getLanguageManager().message(sitting ? "command.sitting" : "command.standing"));
     }
 
     private void setAttackMode(CommandSender sender, List<Dog> dogs, boolean attacking) {
         for (Dog dog : dogs) dog.setAngryMode(attacking);
-        success(sender, dogs.size() + " köpek " + (attacking ? "saldırı" : "savunma") + " kipine geçti.");
+        reply(sender, "command.mode-result", "count", dogs.size(),
+                "mode", plugin.getLanguageManager().message(attacking ? "command.attack-mode" : "command.defence-mode"));
     }
 
     private void showStats(Player player, Dog dog) {
         DecimalFormat decimal = new DecimalFormat("0.#");
-        player.sendMessage(Component.text("---------------- " + dog.getDogName() + " ----------------", NamedTextColor.YELLOW));
-        player.sendMessage(MessageUtils.legacy("&bKimlik: &f" + dog.getIdentifier()));
-        player.sendMessage(MessageUtils.legacy("&bSeviye: &f" + dog.getLevel()));
-        player.sendMessage(MessageUtils.legacy("&bDeneyim: &f" + dog.getExperience()));
+        send(player, "command.stats-title", "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
+        send(player, "command.stats-id", "id", dog.getIdentifier());
+        send(player, "command.stats-level", "level", dog.getLevel());
+        send(player, "command.stats-experience", "experience", dog.getExperience());
         Wolf wolf = dog.getWolf();
         if (wolf != null) {
             AttributeInstance maximum = wolf.getAttribute(RegistryUtils.maxHealth());
             AttributeInstance damage = wolf.getAttribute(RegistryUtils.attackDamage());
-            player.sendMessage(MessageUtils.legacy("&bCan: &f" + decimal.format(wolf.getHealth()) + "/"
-                    + decimal.format(maximum == null ? wolf.getHealth() : maximum.getValue())));
-            player.sendMessage(MessageUtils.legacy("&bHasar: &f" + decimal.format(damage == null ? 0.0D : damage.getValue())));
+            send(player, "command.stats-health", "health", decimal.format(wolf.getHealth()),
+                    "maxHealth", decimal.format(maximum == null ? wolf.getHealth() : maximum.getValue()));
+            send(player, "command.stats-damage", "damage", decimal.format(damage == null ? 0.0D : damage.getValue()));
         }
         Location location = dog.getDogLocation();
         if (location != null) {
-            String world = location.getWorld() == null ? "bilinmeyen dünya" : location.getWorld().getName();
-            player.sendMessage(MessageUtils.legacy("&bSon konum: &f" + world + " "
-                    + decimal.format(location.getX()) + ", " + decimal.format(location.getY()) + ", " + decimal.format(location.getZ())));
+            Component world = location.getWorld() == null
+                    ? plugin.getLanguageManager().message("command.unknown-world")
+                    : Component.text(location.getWorld().getName());
+            send(player, "command.stats-location", "world", world,
+                    "x", decimal.format(location.getX()), "y", decimal.format(location.getY()),
+                    "z", decimal.format(location.getZ()));
         }
     }
 
@@ -239,80 +318,79 @@ public final class CommandManager {
             }
             if (wolf != null && MyDog.getTeleportationManager().teleportDogToOwner(dog, player)) teleported++;
         }
-        if (teleported == 0) error(player, "Çağrılabilecek yüklü bir köpek bulunamadı.");
-        else success(player, teleported + " köpek yanına geldi.");
+        if (teleported == 0) reply(player, "command.comehere-none");
+        else reply(player, "command.comehere-success", "count", teleported);
     }
 
     private void rename(CommandSender sender, String[] args) {
         withPlayer(sender, "mydog.rename", player -> {
             if (args.length < 3) {
-                error(sender, "Kullanım: /köpek adlandır <kimlik> <ad>");
+                reply(sender, "command.rename-usage");
                 return;
             }
             Dog dog = findDog(player, args[1]);
             if (dog == null) return;
             String name = String.join(" ", List.of(args).subList(2, args.length)).trim();
             if (!dog.setDogName(name)) {
-                error(sender, "Ad 1-16 karakter olmalı ve kontrol karakteri içermemeli.");
+                reply(sender, "command.invalid-name");
                 return;
             }
-            sender.sendMessage(PREFIX.append(Component.text("Köpeğin yeni adı: ", NamedTextColor.GREEN))
-                    .append(Component.text(dog.getDogName(), dog.getDogColor())));
+            reply(sender, "command.rename-success", "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
         });
     }
 
     private void setIdentifier(CommandSender sender, String[] args) {
         withPlayer(sender, "mydog.setid", player -> {
             if (args.length != 3) {
-                error(sender, "Kullanım: /köpek kimlik <kimlik> <yeni-kimlik>");
+                reply(sender, "command.identifier-usage");
                 return;
             }
             Dog dog = findDog(player, args[1]);
             Integer identifier = positiveInteger(args[2]);
             if (dog == null || identifier == null) {
-                if (identifier == null) error(sender, "Yeni kimlik pozitif bir tam sayı olmalı.");
+                if (identifier == null) reply(sender, "command.invalid-identifier");
                 return;
             }
-            if (!MyDog.getDogManager().setNewId(dog, identifier)) error(sender, "Kimlik değiştirilemedi.");
-            else success(sender, "Köpek kimliği " + identifier + " olarak değiştirildi.");
+            if (!MyDog.getDogManager().setNewId(dog, identifier)) reply(sender, "command.identifier-failed");
+            else reply(sender, "command.identifier-success", "id", identifier);
         });
     }
 
     private void setLevel(CommandSender sender, String[] args) {
         withPlayer(sender, "mydog.editlevel", player -> {
             if (args.length != 3) {
-                error(sender, "Kullanım: /köpek seviye <kimlik> <seviye>");
+                reply(sender, "command.level-usage");
                 return;
             }
             Dog dog = findDog(player, args[1]);
             Integer level = positiveInteger(args[2]);
             if (dog == null || level == null) {
-                if (level == null) error(sender, "Seviye pozitif bir tam sayı olmalı.");
+                if (level == null) reply(sender, "command.invalid-level");
                 return;
             }
             Map<Integer, Level> levels = plugin.dogLevels;
             if (!levels.containsKey(level)) {
-                error(sender, "Yapılandırmada bu seviye tanımlı değil.");
+                reply(sender, "command.undefined-level");
                 return;
             }
             dog.setLevel(level);
             dog.updateWolf();
             MyDog.getDogManager().save();
-            success(sender, "Köpeğin seviyesi " + level + " olarak ayarlandı.");
+            reply(sender, "command.level-success", "level", level);
         });
     }
 
     private void trade(CommandSender sender, String[] args) {
         withPlayer(sender, "mydog.trade", seller -> {
             if (args.length < 3 || args.length > 4) {
-                error(sender, "Kullanım: /köpek takas <kimlik> <oyuncu> [fiyat]");
+                reply(sender, "command.trade-usage");
                 return;
             }
             Dog dog = findDog(seller, args[1]);
             Player receiver = plugin.getServer().getPlayerExact(args[2]);
             if (dog == null) return;
             if (receiver == null || receiver.equals(seller)) {
-                error(sender, "Geçerli ve farklı bir çevrimiçi oyuncu seçmelisin.");
+                reply(sender, "command.invalid-receiver");
                 return;
             }
             double price = 0.0D;
@@ -320,32 +398,32 @@ public final class CommandManager {
                 try {
                     price = Double.parseDouble(args[3]);
                 } catch (NumberFormatException ignored) {
-                    error(sender, "Fiyat geçerli bir sayı olmalı.");
+                    reply(sender, "command.invalid-price");
                     return;
                 }
             }
             if (!Double.isFinite(price) || price < 0.0D || price > MAX_TRADE_PRICE) {
-                error(sender, "Fiyat 0 ile " + MAX_TRADE_PRICE + " arasında sonlu bir sayı olmalı.");
+                reply(sender, "command.price-out-of-range", "maximum", MAX_TRADE_PRICE);
                 return;
             }
             if (!receiver.hasPermission("mydog.trade") || !MyDog.getDogManager().canTameMoreDogs(receiver)) {
-                error(sender, "Alıcı takas yapamıyor veya köpek sınırına ulaşmış.");
+                reply(sender, "command.receiver-unavailable");
                 return;
             }
             if (price > 0.0D && MyDog.getEconomy() == null) {
-                error(sender, "Ücretli takas için Vault ekonomi sağlayıcısı gerekli.");
+                reply(sender, "command.economy-required");
                 return;
             }
             if (!MyDog.getDogManager().handleNewTrade(dog, receiver, price)) {
-                error(sender, "Alıcının zaten bekleyen takası var veya istek oluşturulamadı.");
+                reply(sender, "command.trade-create-failed");
                 return;
             }
-            receiver.sendMessage(Component.text(seller.getName() + ", " + dog.getDogName()
-                            + " için " + (price == 0.0D ? "ücretsiz" : price + " para") + " takas önerdi. ", NamedTextColor.GOLD)
-                    .append(Component.text("/köpek kabul", NamedTextColor.AQUA))
-                    .append(Component.text(" veya ", NamedTextColor.GOLD))
-                    .append(Component.text("/köpek reddet", NamedTextColor.AQUA)));
-            success(sender, "Takas isteği gönderildi; 30 saniye geçerlidir.");
+            Component priceText = price == 0.0D
+                    ? plugin.getLanguageManager().message("command.free-price")
+                    : plugin.getLanguageManager().message("command.paid-price", "price", price);
+            send(receiver, "command.trade-offer", "seller", seller.getName(),
+                    "dogName", Component.text(dog.getDogName(), dog.getDogColor()), "price", priceText);
+            reply(sender, "command.trade-sent");
         });
     }
 
@@ -353,16 +431,16 @@ public final class CommandManager {
         withPlayer(sender, "mydog.trade", receiver -> {
             UUID sellerId = MyDog.getDogManager().getTradeSeller(receiver.getUniqueId());
             if (sellerId == null) {
-                error(sender, "Bekleyen veya süresi geçmemiş bir takas yok.");
+                reply(sender, "command.trade-not-found");
                 return;
             }
             if (!MyDog.getDogManager().acceptTrade(receiver)) {
-                error(sender, "Takas tamamlanamadı; bakiye, sahiplik ve çevrimiçi durumu kontrol et.");
+                reply(sender, "command.trade-accept-failed");
                 return;
             }
-            success(sender, "Takas tamamlandı.");
+            reply(sender, "command.trade-complete");
             Player seller = plugin.getServer().getPlayer(sellerId);
-            if (seller != null) success(seller, receiver.getName() + " takas isteğini kabul etti.");
+            if (seller != null) reply(seller, "command.trade-accepted-seller", "player", receiver.getName());
         });
     }
 
@@ -370,19 +448,19 @@ public final class CommandManager {
         withPlayer(sender, "mydog.trade", receiver -> {
             UUID sellerId = MyDog.getDogManager().getTradeSeller(receiver.getUniqueId());
             if (!MyDog.getDogManager().denyTrade(receiver)) {
-                error(sender, "Bekleyen veya süresi geçmemiş bir takas yok.");
+                reply(sender, "command.trade-not-found");
                 return;
             }
-            success(sender, "Takas reddedildi.");
+            reply(sender, "command.trade-denied");
             Player seller = sellerId == null ? null : plugin.getServer().getPlayer(sellerId);
-            if (seller != null) success(seller, receiver.getName() + " takas isteğini reddetti.");
+            if (seller != null) reply(seller, "command.trade-denied-seller", "player", receiver.getName());
         });
     }
 
     private void withDog(CommandSender sender, String[] args, String permission, DogAction action) {
         withPlayer(sender, permission, player -> {
             if (args.length != 2) {
-                error(sender, "Bu komut için bir köpek kimliği gerekli.");
+                reply(sender, "command.dog-id-required");
                 return;
             }
             Dog dog = findDog(player, args[1]);
@@ -393,7 +471,7 @@ public final class CommandManager {
     private void withDogs(CommandSender sender, String[] args, String permission, DogsAction action) {
         withPlayer(sender, permission, player -> {
             if (args.length != 2) {
-                error(sender, "Bir köpek kimliği veya 'tümü' gerekli.");
+                reply(sender, "command.dog-id-or-all-required");
                 return;
             }
             List<Dog> dogs;
@@ -404,14 +482,14 @@ public final class CommandManager {
                 if (dog == null) return;
                 dogs = List.of(dog);
             }
-            if (dogs.isEmpty()) error(sender, "Listende köpek yok.");
+            if (dogs.isEmpty()) reply(sender, "command.list-empty");
             else action.run(player, dogs);
         });
     }
 
     private void withPlayer(CommandSender sender, String permission, PlayerAction action) {
         if (!(sender instanceof Player player)) {
-            error(sender, "Bu komut yalnızca oyuncular tarafından kullanılabilir.");
+            reply(sender, "general.player-only");
             return;
         }
         if (!requirePermission(sender, permission)) return;
@@ -421,11 +499,11 @@ public final class CommandManager {
     private Dog findDog(Player player, String value) {
         Integer identifier = positiveInteger(value);
         if (identifier == null) {
-            error(player, "Köpek kimliği pozitif bir tam sayı olmalı. /köpek liste");
+            reply(player, "command.invalid-dog-id");
             return null;
         }
         Dog dog = MyDog.getDogManager().getDog(identifier, player.getUniqueId());
-        if (dog == null) error(player, "Bu kimliğe sahip bir köpeğin yok. /köpek liste");
+        if (dog == null) reply(player, "command.dog-not-owned");
         return dog;
     }
 
@@ -437,7 +515,7 @@ public final class CommandManager {
 
     private boolean requirePermission(CommandSender sender, String permission) {
         if (sender.hasPermission(permission)) return true;
-        error(sender, "Bu komut için yetkin yok.");
+        reply(sender, "general.no-permission");
         return false;
     }
 
@@ -454,40 +532,47 @@ public final class CommandManager {
         return value.toLowerCase(TURKISH);
     }
 
-    private static void success(CommandSender sender, String message) {
-        sender.sendMessage(PREFIX.append(Component.text(message, NamedTextColor.GREEN)));
+    private void send(CommandSender sender, String key, Object... replacements) {
+        plugin.getLanguageManager().send(sender, key, replacements);
     }
 
-    private static void error(CommandSender sender, String message) {
-        sender.sendMessage(PREFIX.append(Component.text(message, NamedTextColor.RED)));
+    private void reply(CommandSender sender, String key, Object... replacements) {
+        sender.sendMessage(plugin.getLanguageManager().message("general.prefix")
+                .append(plugin.getLanguageManager().message(key, replacements)));
     }
 
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!command.getName().equals("köpek") || args.length == 0) return Collections.emptyList();
+        if (args.length == 0) return Collections.emptyList();
         List<String> candidates = new ArrayList<>();
         if (args.length == 1) {
-            addIfPermitted(sender, candidates, "mydog.help", "yardım");
-            addIfPermitted(sender, candidates, "mydog.dogs", "liste", "köpekler");
-            addIfPermitted(sender, candidates, "mydog.stats", "durum", "istatistik");
-            addIfPermitted(sender, candidates, "mydog.comehere", "buraya");
-            addIfPermitted(sender, candidates, "mydog.sit", "otur", "kalk");
-            addIfPermitted(sender, candidates, "mydog.togglemode", "saldır", "savun");
-            addIfPermitted(sender, candidates, "mydog.rename", "adlandır");
-            addIfPermitted(sender, candidates, "mydog.setid", "kimlik");
-            addIfPermitted(sender, candidates, "mydog.putdown", "uyut");
-            addIfPermitted(sender, candidates, "mydog.free", "özgür");
-            addIfPermitted(sender, candidates, "mydog.trade", "takas", "kabul", "reddet");
-            addIfPermitted(sender, candidates, "mydog.editlevel", "seviye");
-            addIfPermitted(sender, candidates, "mydog.update", "güncelleme");
-            addIfPermitted(sender, candidates, "mydog.reload", "yenile");
-            addIfPermitted(sender, candidates, "mydog.save", "kaydet");
+            addIfPermitted(sender, candidates, "mydog.help", CommandSettings.Action.HELP);
+            addIfPermitted(sender, candidates, "mydog.dogs", CommandSettings.Action.DOGS);
+            addIfPermitted(sender, candidates, "mydog.stats", CommandSettings.Action.STATS);
+            addIfPermitted(sender, candidates, "mydog.comehere", CommandSettings.Action.COME_HERE);
+            addIfPermitted(sender, candidates, "mydog.sit", CommandSettings.Action.SIT, CommandSettings.Action.STAND);
+            addIfPermitted(sender, candidates, "mydog.togglemode", CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE);
+            addIfPermitted(sender, candidates, "mydog.rename", CommandSettings.Action.RENAME);
+            addIfPermitted(sender, candidates, "mydog.setid", CommandSettings.Action.SET_ID);
+            addIfPermitted(sender, candidates, "mydog.putdown", CommandSettings.Action.PUT_DOWN);
+            addIfPermitted(sender, candidates, "mydog.free", CommandSettings.Action.FREE);
+            addIfPermitted(sender, candidates, "mydog.trade", CommandSettings.Action.TRADE, CommandSettings.Action.ACCEPT, CommandSettings.Action.DENY);
+            addIfPermitted(sender, candidates, "mydog.editlevel", CommandSettings.Action.SET_LEVEL);
+            addIfPermitted(sender, candidates, "mydog.update", CommandSettings.Action.UPDATE);
+            addIfPermitted(sender, candidates, "mydog.reload", CommandSettings.Action.RELOAD);
+            addIfPermitted(sender, candidates, "mydog.save", CommandSettings.Action.SAVE);
         } else if (sender instanceof Player player && args.length == 2) {
-            String subCommand = normalize(args[0]);
-            if (List.of("durum", "istatistik", "buraya", "otur", "kalk", "saldır", "savun", "adlandır", "kimlik", "uyut", "özgür", "seviye", "takas").contains(subCommand)) {
+            CommandSettings.Action action = settings.action(args[0]);
+            if (action != null && Set.of(CommandSettings.Action.STATS, CommandSettings.Action.COME_HERE,
+                    CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
+                    CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
+                    CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
+                    CommandSettings.Action.TRADE).contains(action)) {
                 for (Dog dog : sortedDogs(player)) candidates.add(Integer.toString(dog.getIdentifier()));
-                if (List.of("buraya", "otur", "kalk", "saldır", "savun").contains(subCommand)) candidates.add("tümü");
+                if (Set.of(CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
+                        CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
+                        CommandSettings.Action.DEFENCE).contains(action)) candidates.add("tümü");
             }
-        } else if (args.length == 3 && normalize(args[0]).equals("takas")) {
+        } else if (args.length == 3 && settings.action(args[0]) == CommandSettings.Action.TRADE) {
             for (Player player : plugin.getServer().getOnlinePlayers()) {
                 if (!player.equals(sender)) candidates.add(player.getName());
             }
@@ -498,8 +583,10 @@ public final class CommandManager {
         return completions;
     }
 
-    private static void addIfPermitted(CommandSender sender, List<String> target, String permission, String... values) {
-        if (sender.hasPermission(permission)) Collections.addAll(target, values);
+    private void addIfPermitted(CommandSender sender, List<String> target, String permission,
+                                CommandSettings.Action... actions) {
+        if (!sender.hasPermission(permission)) return;
+        for (CommandSettings.Action action : actions) target.addAll(settings.labels(action));
     }
 
     @FunctionalInterface
@@ -515,5 +602,21 @@ public final class CommandManager {
     @FunctionalInterface
     private interface DogsAction {
         void run(Player player, List<Dog> dogs);
+    }
+
+    private final class ConfiguredDogCommand extends Command {
+        private ConfiguredDogCommand(String name, List<String> aliases) {
+            super(name, "MyDog", "/" + name + " " + settings.primary(CommandSettings.Action.HELP), aliases);
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+            return onCommand(sender, this, commandLabel, args);
+        }
+
+        @Override
+        public List<String> tabComplete(CommandSender sender, String alias, String[] args) {
+            return onTabComplete(sender, this, alias, args);
+        }
     }
 }

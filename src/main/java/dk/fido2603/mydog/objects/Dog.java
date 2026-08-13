@@ -20,10 +20,6 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class Dog {
-    private static final Component ANGRY_MODE = Component.text("[").color(NamedTextColor.GRAY)
-            .append(Component.text("⚔", NamedTextColor.RED)).append(Component.text("]", NamedTextColor.GRAY));
-    private static final Component DEFENCE_MODE = Component.text("[").color(NamedTextColor.GRAY)
-            .append(Component.text("⛨", NamedTextColor.GREEN)).append(Component.text("]", NamedTextColor.GRAY));
     private static final List<Sound> PETTING_SOUNDS = Arrays.asList(Sound.ENTITY_WOLF_PANT, Sound.ENTITY_WOLF_AMBIENT);
 
     private UUID dogId;
@@ -94,6 +90,7 @@ public class Dog {
 
         // Sync the data to the database
         syncDog();
+        MyDog.getCompatibilityManager().markManaged(wolf);
     }
 
     // For old, already created, dogs
@@ -257,13 +254,13 @@ public class Dog {
         }
 
         MyDog.instance().logDebug("Petting dog.");
-        String pettingString = MyDog.instance().pettingString.replace("{dogNameColor}", ColorUtils.legacyCode(getDogColor())).replace("{dogName}", getDogName());
-        player.sendMessage(MessageUtils.legacy(pettingString));
+        MyDog.getLanguageManager().send(player, "pet.petting",
+                "dogName", Component.text(getDogName(), getDogColor()));
 
         if (random.nextInt(10) == 1) {
             wolf.playEffect(EntityEffect.WOLF_SHAKE);
-            pettingString = MyDog.instance().pettingSplashString.replace("{dogNameColor}", ColorUtils.legacyCode(getDogColor())).replace("{dogName}", getDogName());
-            player.sendMessage(MessageUtils.legacy(pettingString));
+            MyDog.getLanguageManager().send(player, "pet.petting-splash",
+                    "dogName", Component.text(getDogName(), getDogColor()));
         }
         MyDog.getParticleUtils().newPettingParticle(wolf);
         Sound sound = PETTING_SOUNDS.get(random.nextInt(PETTING_SOUNDS.size()));
@@ -465,10 +462,11 @@ public class Dog {
         if (MyDog.getDogManager().getDogsConfig().contains(dogId.toString())) {
             Component name = Component.text(dogName, nameColor).decoration(TextDecoration.ITALIC, false);
             if (MyDog.instance().useLevels && MyDog.instance().showLevelsInNametag) {
-                return name.append(Component.text(" [", NamedTextColor.GRAY))
-                        .append(Component.text(this.level, NamedTextColor.GOLD))
-                        .append(Component.text("]", NamedTextColor.GRAY))
-                        .append(isAngry() ? ANGRY_MODE : DEFENCE_MODE);
+                return MyDog.getLanguageManager().message("pet.name-tag",
+                        "dogName", name,
+                        "level", this.level,
+                        "mode", MyDog.getLanguageManager().message(isAngry() ? "pet.attack-icon" : "pet.defence-icon"))
+                        .decoration(TextDecoration.ITALIC, false);
             }
             return name;
         }
@@ -486,9 +484,8 @@ public class Dog {
         if (MyDog.getDogManager().getDogsConfig().contains(dogId.toString())) {
             Component customName = getDogCustomName();
             MyDog.instance().logDebug("Setting customName to: " + customName);
-            wolf.customName(customName);
-
-            wolf.setCustomNameVisible(!MyDog.instance().onlyShowNametagOnHover);
+            MyDog.getCompatibilityManager().applyNameDisplay(
+                    wolf, customName, MyDog.instance().onlyShowNametagOnHover);
             MyDog.instance().logDebug("Returning true!");
             return true;
         }

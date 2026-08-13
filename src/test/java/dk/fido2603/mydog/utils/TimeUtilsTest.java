@@ -8,8 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class TimeUtilsTest {
     @Test
-    void formatsDurationInTurkish() {
+    void splitsDurationWithoutHardcodedLanguage() {
         long duration = TimeUnit.DAYS.toMillis(1) + TimeUnit.HOURS.toMillis(2) + TimeUnit.MINUTES.toMillis(3);
-        assertEquals("1 gün, 2 saat ve 3 dakika", TimeUtils.parseMillisToUFString(duration));
+        assertEquals(new TimeUtils.DurationParts(1, 2, 3), TimeUtils.splitMillis(duration));
     }
 }

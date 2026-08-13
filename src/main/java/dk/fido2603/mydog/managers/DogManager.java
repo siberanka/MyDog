@@ -10,8 +10,7 @@ import java.util.*;
 
 import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.utils.RegistryUtils;
-import dk.fido2603.mydog.utils.ColorUtils;
-import dk.fido2603.mydog.utils.MessageUtils;
+import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.DyeColor;
 import org.bukkit.Sound;
@@ -99,6 +98,8 @@ public class DogManager {
 
     public void removeDog(UUID dogId) {
         if (dogId != null && dogsConfig.contains(dogId.toString())) {
+            var entity = plugin.getServer().getEntity(dogId);
+            if (entity instanceof Wolf wolf) MyDog.getCompatibilityManager().cleanup(wolf);
             dogsConfig.set(dogId.toString(), null);
             dogTrades.entrySet().removeIf(entry -> dogId.equals(entry.getValue().dogId()));
             save();
@@ -163,12 +164,16 @@ public class DogManager {
         return true;
     }
 
-    public Dog newDog(Wolf dog, Player dogOwner) {
+    public synchronized Dog newDog(Wolf dog, Player dogOwner) {
+        Dog existing = getDog(dog.getUniqueId());
+        if (existing != null) return existing;
         int dogID = generateNewId(dogOwner.getUniqueId());
         return new Dog(dog, dogOwner, dogID, 1);
     }
 
-    public Dog newDog(Wolf dog, Player dogOwner, String customName, DyeColor collarColor) {
+    public synchronized Dog newDog(Wolf dog, Player dogOwner, String customName, DyeColor collarColor) {
+        Dog existing = getDog(dog.getUniqueId());
+        if (existing != null) return existing;
         int dogID = generateNewId(dogOwner.getUniqueId());
         return new Dog(dog, dogOwner, customName, collarColor, dogID, null);
     }
@@ -423,11 +428,10 @@ public class DogManager {
         UUID ownerId = dog.getOwnerId();
         Player owner = plugin.getServer().getPlayer(ownerId);
         if (owner != null && owner.isOnline()) {
-            String levelupString = plugin.levelUpString.replace("{chatPrefix}", plugin.getChatPrefix())
-                    .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor()))
-                    .replace("{dogName}", dog.getDogName())
-                    .replace("{level}", Integer.toString(dog.getLevel()));
-            owner.sendMessage(MessageUtils.legacy(levelupString));
+            MyDog.getLanguageManager().send(owner, "pet.level-up",
+                    "chatPrefix", plugin.getChatPrefix(),
+                    "dogName", Component.text(dog.getDogName(), dog.getDogColor()),
+                    "level", dog.getLevel());
 
             MyDog.getParticleUtils().newLevelUpParticle(plugin.getServer().getEntity(dog.getDogId()));
             Sound sound = RegistryUtils.sound(plugin.levelUpSound);

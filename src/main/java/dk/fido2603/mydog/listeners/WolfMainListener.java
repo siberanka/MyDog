@@ -3,9 +3,7 @@ package dk.fido2603.mydog.listeners;
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.objects.LevelFactory.Level;
 import dk.fido2603.mydog.MyDog;
-import dk.fido2603.mydog.utils.TimeUtils;
 import dk.fido2603.mydog.utils.RegistryUtils;
-import dk.fido2603.mydog.utils.ColorUtils;
 import dk.fido2603.mydog.utils.MessageUtils;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -34,21 +32,22 @@ public class WolfMainListener implements Listener {
         this.plugin = p;
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityTameEvent(EntityTameEvent event) {
         if (event.getEntity().getType() != EntityType.WOLF || !(event.getOwner() instanceof Player)) {
             return;
         }
 
+        Wolf wolf = (Wolf) event.getEntity();
+        if (!MyDog.getCompatibilityManager().canRegister(wolf)) return;
+
         Player owner = (Player) event.getOwner();
 
         if (!MyDog.getDogManager().canTameMoreDogs(owner)) {
-            owner.sendMessage(MessageUtils.legacy(plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
+            MyDog.getLanguageManager().send(owner, "pet.tame-limit", "chatPrefix", plugin.getChatPrefix());
             event.setCancelled(true);
             return;
         }
-
-        Wolf wolf = (Wolf) event.getEntity();
 
         // Make the task for getting the doggo, we want it to load in first...
         BukkitRunnable newTamedDog = new BukkitRunnable() {
@@ -56,8 +55,12 @@ public class WolfMainListener implements Listener {
             public void run() {
                 if (!wolf.isValid() || !wolf.isTamed() || wolf.getOwner() == null
                         || !owner.getUniqueId().equals(wolf.getOwner().getUniqueId())) return;
+                if (MyDog.getDogManager().isDog(wolf.getUniqueId())
+                        || !MyDog.getCompatibilityManager().canRegister(wolf)) return;
                 plugin.logDebug("Running newTamedDog BukkitRunnable...");
-                Dog dog = MyDog.getDogManager().newDog(wolf, owner);
+                String originalName = MessageUtils.plain(wolf.customName());
+                Dog dog = MyDog.getDogManager().newDog(wolf, owner,
+                        originalName.isBlank() ? null : originalName, null);
                 plugin.logDebug("Yeni köpek: " + dog.getDogName() + " - UUID: " + dog.getDogId() + " - Sahip: " + owner.getName());
                 Location dogLocation = dog.getDogLocation();
                 if (dogLocation != null) plugin.logDebug("Köpek konumu: " + dogLocation);
@@ -69,9 +72,9 @@ public class WolfMainListener implements Listener {
                 }
                 plugin.logDebug("Finished setting custom dog name! Tame successful!");
 
-                String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix())
-                        .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor())).replace("{dogName}", dog.getDogName());
-                owner.sendMessage(MessageUtils.legacy(newDogString));
+                MyDog.getLanguageManager().send(owner, "pet.new",
+                        "chatPrefix", plugin.getChatPrefix(),
+                        "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
             }
         };
 
@@ -109,19 +112,14 @@ public class WolfMainListener implements Listener {
         if (owner != null && owner.isOnline()) {
             Date today = new Date();
             long diff = Math.abs(today.getTime() - dogBirthday.getTime());
-            String time = TimeUtils.parseMillisToUFString(diff);
-
-            String levelText = "";
-            if (plugin.useLevels) {
-                levelText = plugin.deadDogLevelString.replace("{level}", Integer.toString(dogLevel));
-            }
-
-            String deadDogString = plugin.deadDogString.replace("{chatPrefix}", plugin.getChatPrefix())
-                    .replace("{dogNameColor}", ColorUtils.legacyCode(dogColor))
-                    .replace("{dogName}", dogName)
-                    .replace("{time}", time)
-                    .replace("{deadDogLevelString}", levelText);
-            owner.sendMessage(MessageUtils.legacy(deadDogString));
+            Component levelText = plugin.useLevels
+                    ? MyDog.getLanguageManager().message("pet.dead-level", "level", dogLevel)
+                    : Component.empty();
+            MyDog.getLanguageManager().send(owner, "pet.dead",
+                    "chatPrefix", plugin.getChatPrefix(),
+                    "dogName", Component.text(dogName, dogColor),
+                    "time", MyDog.getLanguageManager().duration(diff),
+                    "deadDogLevel", levelText);
         }
     }
 
@@ -205,8 +203,10 @@ public class WolfMainListener implements Listener {
             }
             Player owner = player;
 
+            if (!MyDog.getCompatibilityManager().canRegister(wolf)) return 1;
+
             if (!MyDog.getDogManager().canTameMoreDogs(owner)) {
-                owner.sendMessage(MessageUtils.legacy(plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
+                MyDog.getLanguageManager().send(owner, "pet.tame-limit", "chatPrefix", plugin.getChatPrefix());
                 return 1; // Error
             }
 
@@ -235,9 +235,9 @@ public class WolfMainListener implements Listener {
                 return 1; // Error
             }
 
-            String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix())
-                    .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor())).replace("{dogName}", dog.getDogName());
-            owner.sendMessage(MessageUtils.legacy(newDogString));
+            MyDog.getLanguageManager().send(owner, "pet.new",
+                    "chatPrefix", plugin.getChatPrefix(),
+                    "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
         }
         return 0; // OK
     }
@@ -415,7 +415,7 @@ public class WolfMainListener implements Listener {
 
             String displayName = MessageUtils.plain(item.getItemMeta().displayName());
             if (!dog.setDogName(displayName)) {
-                player.sendMessage(Component.text("İsim 1-16 karakter olmalı ve kontrol karakteri içermemeli.", NamedTextColor.RED));
+                MyDog.getLanguageManager().send(player, "pet.invalid-name-tag");
                 return 2;
             }
             plugin.logDebug("Köpeğin adı ayarlandı: " + displayName);
@@ -427,7 +427,7 @@ public class WolfMainListener implements Listener {
         return 0; // OK
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBreedEvent(EntityBreedEvent event) {
         if (!(event.getEntity() instanceof Wolf)
                 || !MyDog.getDogManager().isDog(event.getMother().getUniqueId())
@@ -440,7 +440,7 @@ public class WolfMainListener implements Listener {
         Wolf wolf = (Wolf) event.getEntity();
         final Player owner = (Player) event.getBreeder();
         if (!MyDog.getDogManager().canTameMoreDogs(owner)) {
-            owner.sendMessage(MessageUtils.legacy(plugin.tameLimitString.replace("{chatPrefix}", plugin.getChatPrefix())));
+            MyDog.getLanguageManager().send(owner, "pet.tame-limit", "chatPrefix", plugin.getChatPrefix());
             event.setCancelled(true);
             return;
         }
@@ -450,11 +450,15 @@ public class WolfMainListener implements Listener {
             @Override
             public void run() {
                 if (!wolf.isValid() || !wolf.isTamed()) return;
+                if (MyDog.getDogManager().isDog(wolf.getUniqueId())
+                        || !MyDog.getCompatibilityManager().canRegister(wolf)) return;
                 if (wolf.getOwner() == null || !owner.getUniqueId().equals(wolf.getOwner().getUniqueId())) {
                     wolf.setOwner(owner);
                 }
                 plugin.logDebug("Running newDogBreed BukkitRunnable...");
-                Dog dog = MyDog.getDogManager().newDog(wolf, owner);
+                String originalName = MessageUtils.plain(wolf.customName());
+                Dog dog = MyDog.getDogManager().newDog(wolf, owner,
+                        originalName.isBlank() ? null : originalName, null);
                 plugin.logDebug("Yeni yavru: " + dog.getDogName() + " - UUID: " + dog.getDogId() + " - Sahip: " + owner.getName());
                 Location dogLocation = dog.getDogLocation();
                 if (dogLocation != null) plugin.logDebug("Köpek konumu: " + dogLocation);
@@ -466,9 +470,9 @@ public class WolfMainListener implements Listener {
                 }
                 plugin.logDebug("Finished setting custom dog name! Breed sucessfull!");
 
-                String newDogString = plugin.newDogString.replace("{chatPrefix}", plugin.getChatPrefix())
-                        .replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor())).replace("{dogName}", dog.getDogName());
-                owner.sendMessage(MessageUtils.legacy(newDogString));
+                MyDog.getLanguageManager().send(owner, "pet.new",
+                        "chatPrefix", plugin.getChatPrefix(),
+                        "dogName", Component.text(dog.getDogName(), dog.getDogColor()));
             }
         };
 

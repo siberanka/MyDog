@@ -9,8 +9,7 @@ import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.objects.LevelFactory;
 import dk.fido2603.mydog.utils.RegistryUtils;
-import dk.fido2603.mydog.utils.ColorUtils;
-import dk.fido2603.mydog.utils.MessageUtils;
+import net.kyori.adventure.text.Component;
 
 import org.bukkit.Bukkit;
 import org.bukkit.attribute.Attribute;
@@ -202,13 +201,10 @@ public class DamageListener implements Listener {
 				if (now - lastMessage >= cooldownMillis) {
 					Player player = Bukkit.getPlayer(dog.getOwnerId());
 					if (player != null && player.isOnline()) {
-						player.sendMessage(MessageUtils.legacy(
-								plugin.dogLowHealthString
-										.replace("{chatPrefix}", plugin.getChatPrefix())
-										.replace("{dogNameColor}", ColorUtils.legacyCode(dog.getDogColor()))
-										.replace("{dogName}", dog.getDogName())
-										.replace("{health}", String.valueOf(Math.round(healthAfterDamage)))
-						));
+						MyDog.getLanguageManager().send(player, "pet.low-health",
+								"chatPrefix", plugin.getChatPrefix(),
+								"dogName", Component.text(dog.getDogName(), dog.getDogColor()),
+								"health", Math.round(healthAfterDamage));
 					}
 					lowHealthCooldowns.put(dogId, now);
 				}

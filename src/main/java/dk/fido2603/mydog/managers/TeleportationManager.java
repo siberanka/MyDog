@@ -2,7 +2,6 @@ package dk.fido2603.mydog.managers;
 
 import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.objects.Dog;
-import dk.fido2603.mydog.utils.MessageUtils;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -62,8 +61,8 @@ public final class TeleportationManager {
                 Location target = requestedLocation == null ? owner.getLocation() : requestedLocation.clone();
                 sharedSafeLocation = findSafeLocation(target);
                 if (sharedSafeLocation == null) {
-                    owner.sendMessage(MessageUtils.legacy(
-                            plugin.cannotTeleportTameableString.replace("{chatPrefix}", plugin.getChatPrefix())));
+                    MyDog.getLanguageManager().send(owner, "pet.teleport-no-safe-location",
+                            "chatPrefix", plugin.getChatPrefix());
                     failedOwners.add(owner.getUniqueId());
                     continue;
                 }

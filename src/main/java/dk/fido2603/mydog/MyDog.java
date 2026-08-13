@@ -9,6 +9,8 @@ import dk.fido2603.mydog.managers.CommandManager;
 import dk.fido2603.mydog.managers.DogManager;
 import dk.fido2603.mydog.managers.PermissionsManager;
 import dk.fido2603.mydog.managers.TeleportationManager;
+import dk.fido2603.mydog.managers.LanguageManager;
+import dk.fido2603.mydog.managers.CompatibilityManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
 import dk.fido2603.mydog.update.UpdateChecker;
@@ -61,16 +63,6 @@ public class MyDog extends JavaPlugin {
     private int updateCheckIntervalHours = 6;
 
     public String levelUpSound = "ENTITY_WOLF_HOWL";
-    public String levelUpString = "&5&l[{chatPrefix}] &r&5Köpeğin {dogNameColor}{dogName}&5, &d{level}. seviyeye &5ulaştı!";
-    public String cannotTeleportTameableString = "&c&l[{chatPrefix}] &r&cEvcil hayvanların için güvenli bir ışınlanma noktası bulunamadı; oldukları yerde kaldılar.";
-    public String newDogString = "&6&l[{chatPrefix}] &r&6Yeni köpeğin aramıza katıldı: {dogNameColor}{dogName}&6!";
-    public String deadDogString = "&c&l[{chatPrefix}] &r&cKöpeğin {dogNameColor}{dogName}&c öldü. {time} yaşadı{deadDogLevelString}. Kaydı listeden silindi.";
-    public String deadDogLevelString = " ve &4{level}. seviyeye&c ulaştı";
-    public String commandComehereString = "&6&l[{chatPrefix}] &r&6Buraya gel, {dogNameColor}{dogName}&6!";
-    public String tameLimitString = "&c&l[{chatPrefix}] &r&cKöpek sınırına ulaştığın için evcilleştirme başarısız oldu.";
-    public String pettingString = "&6Aferin sana {dogNameColor}{dogName}&6!";
-    public String pettingSplashString = "{dogNameColor}{dogName}&6 üstüne su sıçrattı!";
-	public String dogLowHealthString = "&6&l[{chatPrefix}]&r &c{dogNameColor}{dogName}&6 düşük cana sahip! &7(&c{health}&7)";
 
 	private static MyDog plugin;
     private static FileConfiguration config = null;
@@ -79,6 +71,8 @@ public class MyDog extends JavaPlugin {
     private static TeleportationManager teleportationManager = null;
     private static LevelFactory levelFactory = null;
     private static ParticleUtils particleUtils = null;
+    private static LanguageManager languageManager = null;
+    private static CompatibilityManager compatibilityManager = null;
 
     public boolean randomCollarColor = true;
     public boolean useLevels = true;
@@ -159,6 +153,14 @@ public class MyDog extends JavaPlugin {
         return particleUtils;
     }
 
+    public static LanguageManager getLanguageManager() {
+        return languageManager;
+    }
+
+    public static CompatibilityManager getCompatibilityManager() {
+        return compatibilityManager;
+    }
+
     public static Economy getEconomy() {
         return economy;
     }
@@ -169,6 +171,10 @@ public class MyDog extends JavaPlugin {
 
     public UpdateChecker getUpdateChecker() {
         return updateChecker;
+    }
+
+    public CommandManager getCommandManager() {
+        return commands;
     }
 
     public boolean isUpdateCheckEnabled() {
@@ -183,14 +189,6 @@ public class MyDog extends JavaPlugin {
         if (updateCheckEnabled && isEnabled()) {
             updateChecker = new UpdateChecker(this);
             updateChecker.start(updateCheckIntervalHours);
-        }
-    }
-
-    public void sendInfo(Player player, String message) {
-        if (player == null) {
-            log(message);
-        } else {
-            player.sendMessage(message);
         }
     }
 
@@ -209,6 +207,8 @@ public class MyDog extends JavaPlugin {
     @Override
     public void onDisable() {
         pluginEnabled = false;
+        if (commands != null) commands.close();
+        if (compatibilityManager != null) compatibilityManager.shutdown();
         getServer().getScheduler().cancelTasks(this);
         if (updateChecker != null) {
             updateChecker.close();
@@ -238,8 +238,10 @@ public class MyDog extends JavaPlugin {
         tameListener = new WolfMainListener(this);
         damageListener = new DamageListener(this);
         dogManager = new DogManager(this);
+        compatibilityManager = new CompatibilityManager(this);
         teleportationManager = new TeleportationManager(this);
         levelFactory = new LevelFactory(this);
+        languageManager = new LanguageManager(this);
 
         PluginManager pm = getServer().getPluginManager();
 
@@ -300,6 +302,7 @@ public class MyDog extends JavaPlugin {
 
     public void loadSettings() {
         config = getConfig();
+        languageManager.reloadAndMigrate(config);
 
         this.debug = config.getBoolean("Settings.Debug", false);
         this.serverName = config.getString("Settings.ServerName", "Your Server");
@@ -357,15 +360,10 @@ public class MyDog extends JavaPlugin {
             loadDefaultLevels();
         }
 
-        // Messages and sounds
+        // Sounds
         this.levelUpSound = config.getString("PlayerInteraction.LevelUpSound", "ENTITY_WOLF_HOWL");
-        this.levelUpString = config.getString("PlayerInteraction.LevelUpString", this.levelUpString);
-        this.cannotTeleportTameableString = config.getString("PlayerInteraction.CannotTeleportTameableString", this.cannotTeleportTameableString);
-        this.newDogString = config.getString("PlayerInteraction.NewDogString", this.newDogString);
-        this.deadDogString = config.getString("PlayerInteraction.DeadDogString", this.deadDogString);
-        this.deadDogLevelString = config.getString("PlayerInteraction.DeadDogLevelString", this.deadDogLevelString);
-        this.commandComehereString = config.getString("PlayerInteraction.CommandComehereString", this.commandComehereString);
 
+        commands.reloadConfiguration(config);
         dogManager.load();
     }
 
@@ -421,14 +419,9 @@ public class MyDog extends JavaPlugin {
             config.set("DogSettings.Levels." + level + ".Damage", levelObject.damage);
         }
 
-        // Messages and sounds
+        // Sounds; all user-facing text belongs to lang.yml.
         config.set("PlayerInteraction.LevelUpSound", this.levelUpSound);
-        config.set("PlayerInteraction.LevelUpString", this.levelUpString);
-        config.set("PlayerInteraction.CannotTeleportTameableString", this.cannotTeleportTameableString);
-        config.set("PlayerInteraction.NewDogString", this.newDogString);
-        config.set("PlayerInteraction.DeadDogString", this.deadDogString);
-        config.set("PlayerInteraction.DeadDogLevelString", this.deadDogLevelString);
-        config.set("PlayerInteraction.CommandComehereString", this.commandComehereString);
+        commands.writeConfiguration(config);
 
         saveConfig();
         dogManager.save();
