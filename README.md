@@ -27,7 +27,7 @@ Vault ile uyumlu ekonomi özellikleri isteğe bağlıdır. Vault ya da bir ekono
 
 ## Mesajlar ve dil dosyası
 
-İlk açılışta `plugins/MyDog/lang.yml` oluşturulur. Komut başlığı dahil oyuncuya gösterilen tüm metinler bu dosyadan düzenlenebilir; renkler `&` kodlarıyla, dinamik alanlar `{alan}` biçimindeki yer tutucularla tanımlanır. Bir yer tutucunun adı değiştirilmemeli veya silinmemelidir.
+İlk açılışta `plugins/MyDog/lang.yml` oluşturulur. Komut başlığı dahil oyuncuya gösterilen tüm metinler bu dosyadan düzenlenebilir; renkler `&` kodlarıyla, dinamik alanlar `{alan}` biçimindeki yer tutucularla tanımlanır. Bir yer tutucunun adı değiştirilmemeli veya silinmemelidir. `general.prefix` değeri köşeli parantez, renk, boşluk ve sıfırlama kodu dahil önekin tamamıdır; örneğin `&bMyDog » &r` yazılarak parantezsiz kullanılabilir. Prefix kullanan mesajlar `{prefix}` bileşenini `lang.yml` içinden alır.
 
 Yeni sürüm bir mesaj eklediğinde eksik girdi otomatik tamamlanır. Boş, yanlış türde, beklenen yer tutucuları bozulmuş veya artık tanınmayan girdiler düzeltilmeden önce mevcut dosya aynı klasöre `lang.yml.bak-<zaman>` adıyla yedeklenir. Doğrulanmış dosya sonraki açılışlarda yeniden yazılmaz. Eski `config.yml` içindeki mesajlar da ilk açılışta taşınır; değiştirilmeden önce `config.yml.bak-<zaman>` yedeği alınır.
 
@@ -76,7 +76,7 @@ Commands:
 - `/köpek kimlik <köpek> <yeni-kimlik>`
 - `/köpek seviye <köpek> <seviye>`
 - `/köpek özgür <köpek>`
-- `/köpek uyut <köpek>`
+- `/köpek uyut <köpek|tümü>`
 - `/köpek istatistik <köpek>`
 - `/köpek takas <köpek> <oyuncu> <fiyat>`
 - `/köpek kabul`
@@ -87,7 +87,52 @@ Commands:
 
 Oyun içindeki `/köpek yardım` çıktısı yalnızca oyuncunun yetkili olduğu komutları gösterir.
 
-`/köpek iyileştir`, oyuncunun ana elindeki normal biftekleri (`COOKED_BEEF`) köpek kimliği sırasıyla kullanır. Her biftek Vanilla kurt beslemesindeki gibi en fazla 2 can yeniler. Seçilen köpeğin canını doldurmaya yetecek sayı kadar biftek tüketilir; biftek yetersizse eldeki bütün biftekler kullanılır. `tümü` hedefinde aynı işlem köpeklere sırayla uygulanır. Özel isim, lore, PDC veya başka özel veri taşıyan biftekler yanlışlıkla tüketilmez. İyileştirme olayı başka bir eklenti tarafından iptal edilirse ilgili köpek ve biftek değiştirilmez. Komut `mydog.heal` yetkisini gerektirir ve yaratıcı modda da biftek tüketir.
+`/köpek iyileştir`, oyuncunun depolama envanterindeki malzemeleri `DogSettings.HealingMaterials` sırasına, aynı malzemede de slot sırasına göre kullanır. İzin verilen 18 modern Vanilla kurt yiyeceğinin tamamı oluşturulan `config.yml` yorumlarında yazılıdır; her biri eşya başına en fazla 2 can yeniler. Boş liste iyileştirmeyi kapatır. Özel isim, lore, PDC veya başka özel veri taşıyan eşyalar tüketilmez. Başka bir eklentinin `EntityRegainHealthEvent` iptal/değişiklik kararı uygulanır; başarısız sağlık işleminde yalnızca değişmediği doğrulanan slot geri alınır. Komut yaratıcı modda da malzeme tüketir ve tek çağrıda en çok 512 hedef/öğe işler.
+
+```yaml
+DogSettings:
+  HealingMaterials:
+    - BEEF
+    - COOKED_BEEF
+    - COD
+```
+
+Doğrudan sağ tıklayarak besleme de aynı listeyi kullanır; yaratıcı moddaki Vanilla davranışı korunarak eşya tüketilmez. Config listesinde olmayan Vanilla kurt yiyecekleri MyDog köpeklerini iyileştiremez.
+
+## Köpek sayısı sınırları
+
+Varsayılan `-1` bütün oyuncular için sınırsızdır. Bir grup anahtarı `mydog.limit.<grup>` permission node'una dönüşür; bir oyuncuda birden fazla grup varsa en yüksek limit uygulanır. Grup değeri `-1` veya `mydog.limit.bypass` node'u sınırsız erişim verir. Limit, evcilleştirme, iki MyDog köpeğini çoğaltma, önceden evcil kurdu kaydetme, takas ve merkezî kayıt oluşturma sırasında yeniden kontrol edilir.
+
+```yaml
+DogSettings:
+  Limits:
+    Default: -1
+    Groups:
+      uye: 5
+      vip: 15
+      sinirsiz: -1
+```
+
+Grup anahtarları permission node uyumluluğu için küçük ASCII harf, sayı, `_` veya `-` kullanmalıdır. `mydog.limit.bypass` varsayılan olarak operatörlere açıktır.
+
+## Işınlanma politikası ve kapalı chunk çağırma
+
+Engelli dünyalar ve eklenti bağımlılığı gerektirmeyen küboid bölgeler `config.yml` üzerinden tanımlanır. Bir köpek engelli kaynak dünya/bölgesinden çıkarılamaz ve engelli hedefe sokulamaz.
+
+```yaml
+Settings:
+  Teleportation:
+    BlockedWorlds: [world_nether]
+    BlockedRegions:
+      spawn:
+        World: world
+        Min: [-100, -64, -100]
+        Max: [100, 320, 100]
+```
+
+`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog yükleme tamamlandığında kendi plugin chunk ticket'ını `finally`/watchdog korumasıyla kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
+
+`/köpek uyut tümü`, kimlik sırasındaki en çok 512 yüklü köpeği uyutur. Kapalı chunk'lar bu geri döndürülemez işlem için açılmaz; yüklü olmayan köpeklerin kayıtları korunur ve oyuncuya sayısı bildirilir.
 
 ## Diğer mob ve model eklentileri
 

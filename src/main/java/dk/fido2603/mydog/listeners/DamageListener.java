@@ -202,7 +202,6 @@ public class DamageListener implements Listener {
 					Player player = Bukkit.getPlayer(dog.getOwnerId());
 					if (player != null && player.isOnline()) {
 						MyDog.getLanguageManager().send(player, "pet.low-health",
-								"chatPrefix", plugin.getChatPrefix(),
 								"dogName", Component.text(dog.getDogName(), dog.getDogColor()),
 								"health", Math.round(healthAfterDamage));
 					}

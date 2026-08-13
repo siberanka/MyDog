@@ -372,7 +372,7 @@ public class Dog {
     }
 
     public boolean setOwner(Player player) {
-        if (player == null) {
+        if (!org.bukkit.Bukkit.isPrimaryThread() || player == null) {
             return false;
         }
 
@@ -386,6 +386,8 @@ public class Dog {
             // Same owner
             return false;
         }
+
+        if (!MyDog.getDogManager().canTameMoreDogs(player)) return false;
 
         if (!MyDog.getDogManager().getDogsConfig().contains(dogId.toString())) return false;
         this.dogOwnerId = player.getUniqueId();

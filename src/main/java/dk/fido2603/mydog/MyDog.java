@@ -11,6 +11,10 @@ import dk.fido2603.mydog.managers.PermissionsManager;
 import dk.fido2603.mydog.managers.TeleportationManager;
 import dk.fido2603.mydog.managers.LanguageManager;
 import dk.fido2603.mydog.managers.CompatibilityManager;
+import dk.fido2603.mydog.managers.ConfigurationRepair;
+import dk.fido2603.mydog.managers.DogLimitSettings;
+import dk.fido2603.mydog.managers.HealingMaterialSettings;
+import dk.fido2603.mydog.managers.TeleportPolicy;
 import dk.fido2603.mydog.diagnostics.DiagnosticManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
@@ -23,6 +27,7 @@ import java.util.*;
 import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
+import org.bukkit.Material;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -129,8 +134,10 @@ public class MyDog extends JavaPlugin {
     private static Economy economy = null;
     private CommandManager commands = null;
     private UpdateChecker updateChecker;
-    private String chatPrefix = "MyDog";
     public String serverName = "Your Server";
+    private List<Material> healingMaterials = HealingMaterialSettings.defaults();
+    private TeleportPolicy teleportPolicy = TeleportPolicy.allowAll();
+    private DogLimitSettings dogLimitSettings = DogLimitSettings.unlimited();
 
     public static MyDog instance() {
         return instance;
@@ -172,8 +179,16 @@ public class MyDog extends JavaPlugin {
         return economy;
     }
 
-    public String getChatPrefix() {
-        return chatPrefix;
+    public List<Material> getHealingMaterials() {
+        return healingMaterials;
+    }
+
+    public TeleportPolicy getTeleportPolicy() {
+        return teleportPolicy;
+    }
+
+    public DogLimitSettings getDogLimitSettings() {
+        return dogLimitSettings;
     }
 
     public UpdateChecker getUpdateChecker() {
@@ -216,6 +231,7 @@ public class MyDog extends JavaPlugin {
         pluginEnabled = false;
         if (commands != null) commands.close();
         if (compatibilityManager != null) compatibilityManager.shutdown();
+        if (teleportationManager != null) teleportationManager.shutdown();
         getServer().getScheduler().cancelTasks(this);
         if (updateChecker != null) {
             updateChecker.close();
@@ -321,9 +337,27 @@ public class MyDog extends JavaPlugin {
         config = getConfig();
         languageManager.reloadAndMigrate(config);
 
+        HealingMaterialSettings.Result healingResult = HealingMaterialSettings.load(config);
+        TeleportPolicy.Result teleportResult = TeleportPolicy.load(config);
+        DogLimitSettings.Result limitResult = DogLimitSettings.load(config);
+        this.healingMaterials = healingResult.materials();
+        this.teleportPolicy = teleportResult.policy();
+        this.dogLimitSettings = limitResult.settings();
+        HealingMaterialSettings.write(config, healingMaterials);
+        teleportPolicy.write(config);
+        dogLimitSettings.write(config);
+        if (healingResult.repaired() || teleportResult.repaired() || limitResult.repaired()) {
+            try {
+                java.nio.file.Path backup = ConfigurationRepair.backupAndSave(this, config);
+                getLogger().warning("config.yml içindeki geçersiz iyileştirme, ışınlanma veya limit girdileri "
+                        + "düzeltildi" + (backup == null ? "." : "; yedek: " + backup.getFileName()));
+            } catch (java.io.IOException exception) {
+                throw new IllegalStateException("config.yml güvenli biçimde düzeltilemedi", exception);
+            }
+        }
+
         this.debug = config.getBoolean("Settings.Debug", false);
         this.serverName = config.getString("Settings.ServerName", "Your Server");
-        this.chatPrefix = config.getString("Settings.ChatPrefix", "MyDog");
         this.instantSave = config.getBoolean("Settings.InstantSaveConfig", false);
         this.automaticTeleportation = config.getBoolean("Settings.AutomaticTeleportation", true);
         this.teleportAllTameables = config.getBoolean("Settings.TeleportAllTameables", false);
@@ -402,10 +436,10 @@ public class MyDog extends JavaPlugin {
     }
 
     public void saveSettings() {
-        config.set("schema-version", 1);
+        config.set("schema-version", 2);
         config.set("Settings.ServerName", this.serverName);
         config.set("Settings.Debug", this.debug);
-        config.set("Settings.ChatPrefix", this.chatPrefix);
+        config.set("Settings.ChatPrefix", null);
         config.set("Settings.InstantSaveConfig", this.instantSave);
         config.set("Settings.AutomaticTeleportation", this.automaticTeleportation);
         config.set("Settings.ExpandedSearch", this.expandedSearch);
@@ -431,6 +465,9 @@ public class MyDog extends JavaPlugin {
 		config.set("DogSettings.EnableLowHealthMessage", this.isLowHealthMessageEnabled);
         config.set("DogSettings.LowHealthThreshold", this.lowHealthThreshold);
 		config.set("DogSettings.LowHealthMessageCooldown", this.lowHealthMessageCooldown);
+        HealingMaterialSettings.write(config, healingMaterials);
+        teleportPolicy.write(config);
+        dogLimitSettings.write(config);
 
         // Levels
         for (Integer level : this.dogLevels.keySet()) {

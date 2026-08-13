@@ -32,6 +32,8 @@ class LanguageFileSynchronizerTest {
                   gereksiz: anlamsız
                 overview:
                   title: '&eYer tutucusu bozuk başlık'
+                pet:
+                  level-up: '&5[{chatPrefix}] Özel {dogName} {level}'
                 gereksiz-bölüm: {}
                 """, StandardCharsets.UTF_8);
 
@@ -44,6 +46,8 @@ class LanguageFileSynchronizerTest {
         assertEquals("&cTaşınan /{command} {help}", first.configuration().getString("general.unknown-command"));
         assertEquals("&e---------------- MyDog {version} ----------------",
                 first.configuration().getString("overview.title"));
+        assertEquals("&5{prefix} Özel {dogName} {level}",
+                first.configuration().getString("pet.level-up"));
         assertFalse(first.configuration().contains("general.gereksiz"));
         assertFalse(first.configuration().contains("gereksiz-bölüm"));
         assertEquals(LanguageFileSynchronizer.SCHEMA_VERSION,

@@ -13,6 +13,7 @@ import dk.fido2603.mydog.utils.RegistryUtils;
 import net.kyori.adventure.text.Component;
 import net.milkbowl.vault.economy.EconomyResponse;
 import org.bukkit.DyeColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Sound;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -157,32 +158,43 @@ public class DogManager {
 //        }
 //    }
 
-    public boolean canTameMoreDogs(Player player) {
-        if (player.isOp()) {
-            return true;
-        }
-
-        int currentlyOwned = getDogs(player.getUniqueId()).size();
-        for (int i = 0; i <= currentlyOwned; i++) {
-            if (MyDog.getPermissionsManager().hasPermission(player, "mydog.limit." + i)) {
-                return false;
-            }
-        }
-        return true;
+    public synchronized boolean canTameMoreDogs(Player player) {
+        if (player == null) return false;
+        int limit = plugin.getDogLimitSettings().limitFor(player);
+        return limit < 0 || dogsOwned(player.getUniqueId()) < limit;
     }
 
     public synchronized Dog newDog(Wolf dog, Player dogOwner) {
+        if (!Bukkit.isPrimaryThread() || dog == null || dogOwner == null) return null;
         Dog existing = getDog(dog.getUniqueId());
         if (existing != null) return existing;
+        if (!canTameMoreDogs(dogOwner)) {
+            logLimitRejection(dog, dogOwner);
+            return null;
+        }
         int dogID = generateNewId(dogOwner.getUniqueId());
         return new Dog(dog, dogOwner, dogID, 1);
     }
 
     public synchronized Dog newDog(Wolf dog, Player dogOwner, String customName, DyeColor collarColor) {
+        if (!Bukkit.isPrimaryThread() || dog == null || dogOwner == null) return null;
         Dog existing = getDog(dog.getUniqueId());
         if (existing != null) return existing;
+        if (!canTameMoreDogs(dogOwner)) {
+            logLimitRejection(dog, dogOwner);
+            return null;
+        }
         int dogID = generateNewId(dogOwner.getUniqueId());
         return new Dog(dog, dogOwner, customName, collarColor, dogID, null);
+    }
+
+    private void logLimitRejection(Wolf dog, Player owner) {
+        plugin.getDiagnostics().infoRateLimited("dog-limit-" + owner.getUniqueId(), 60_000L,
+                "DOG_LIMIT_REGISTRATION_REJECTED",
+                "Merkezî limit kontrolü yeni köpek kaydını reddetti.",
+                Map.of("playerUuid", owner.getUniqueId(), "wolfUuid", dog.getUniqueId(),
+                        "ownedDogs", dogsOwned(owner.getUniqueId()),
+                        "resolvedLimit", plugin.getDogLimitSettings().limitFor(owner)));
     }
 
     public UUID getDogOwnerId(UUID dogId) {
@@ -442,7 +454,6 @@ public class DogManager {
         Player owner = plugin.getServer().getPlayer(ownerId);
         if (owner != null && owner.isOnline()) {
             MyDog.getLanguageManager().send(owner, "pet.level-up",
-                    "chatPrefix", plugin.getChatPrefix(),
                     "dogName", Component.text(dog.getDogName(), dog.getDogColor()),
                     "level", dog.getLevel());
 

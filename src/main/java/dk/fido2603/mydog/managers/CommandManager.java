@@ -143,7 +143,7 @@ public final class CommandManager {
             case SAVE -> save(sender);
             case UPDATE -> checkUpdate(sender);
             case DOGS -> withPlayer(sender, "mydog.dogs", player -> listDogs(player, sender));
-            case PUT_DOWN -> withDog(sender, args, "mydog.putdown", this::putDown);
+            case PUT_DOWN -> withDogs(sender, args, "mydog.putdown", this::putDown);
             case FREE -> withDog(sender, args, "mydog.free", this::release);
             case STATS -> withDog(sender, args, "mydog.stats", this::showStats);
             case HEAL -> withDogs(sender, args, "mydog.heal", this::heal);
@@ -254,14 +254,42 @@ public final class CommandManager {
         }
     }
 
-    private void putDown(Player player, Dog dog) {
-        Wolf wolf = dog.getWolf();
-        if (wolf == null) {
-            reply(player, "command.putdown-unloaded");
-            return;
+    private void putDown(Player player, List<Dog> dogs) {
+        int killed = 0;
+        int unloaded = 0;
+        int failed = 0;
+        int examined = 0;
+        boolean limitReached = false;
+        for (Dog dog : dogs) {
+            if (examined++ >= 512) {
+                limitReached = true;
+                break;
+            }
+            if (!player.getUniqueId().equals(dog.getOwnerId())) {
+                failed++;
+                continue;
+            }
+            Wolf wolf = dog.getWolf();
+            if (wolf == null || !wolf.isValid() || wolf.isDead()) {
+                unloaded++;
+                continue;
+            }
+            try {
+                wolf.setHealth(0.0D);
+                if (wolf.isDead() || !MyDog.getDogManager().isDog(dog.getDogId())) killed++;
+                else failed++;
+            } catch (RuntimeException exception) {
+                failed++;
+                plugin.getDiagnostics().error("PUTDOWN_HEALTH_APPLY_FAILED",
+                        "Köpek uyutma sırasında sağlık sıfırlanamadı; kayıt korunuyor.",
+                        Map.of("playerUuid", player.getUniqueId(), "wolfUuid", dog.getDogId()), exception);
+            }
         }
-        reply(player, "command.putdown-success");
-        wolf.setHealth(0.0D);
+        if (killed > 0) reply(player, "command.putdown-result", "count", killed);
+        if (unloaded > 0) reply(player, "command.putdown-unloaded-count", "count", unloaded);
+        if (failed > 0) reply(player, "command.putdown-failed-count", "count", failed);
+        if (killed == 0 && unloaded == 0 && failed == 0) reply(player, "command.putdown-none");
+        if (limitReached) reply(player, "command.putdown-limit");
     }
 
     private void release(Player player, Dog dog) {
@@ -290,8 +318,8 @@ public final class CommandManager {
 
     private void heal(Player player, List<Dog> dogs) {
         DogHealingService.Result result = healingService.heal(player, dogs);
-        if (result.invalidSteak()) {
-            reply(player, "command.heal-steak-required");
+        if (result.invalidMaterial()) {
+            reply(player, "command.heal-material-required");
             return;
         }
         if (result.healedDogs() == 0) {
@@ -306,8 +334,8 @@ public final class CommandManager {
 
         DecimalFormat decimal = new DecimalFormat("0.#");
         reply(player, "command.heal-result", "count", result.healedDogs(),
-                "steaks", result.consumedSteaks(), "health", decimal.format(result.restoredHealth()));
-        if (result.steaksExhausted()) reply(player, "command.heal-steaks-exhausted");
+                "items", result.consumedItems(), "health", decimal.format(result.restoredHealth()));
+        if (result.materialsExhausted()) reply(player, "command.heal-materials-exhausted");
         if (result.unloadedDogs() > 0) {
             reply(player, "command.heal-unloaded", "count", result.unloadedDogs());
         }
@@ -315,7 +343,7 @@ public final class CommandManager {
             reply(player, "command.heal-blocked-count", "count", result.blockedDogs());
         }
         if (result.inventoryChanged()) reply(player, "command.heal-inventory-changed");
-        if (result.targetLimitReached()) reply(player, "command.heal-target-limit");
+        if (result.operationLimitReached()) reply(player, "command.heal-operation-limit");
     }
 
     private void setAttackMode(CommandSender sender, List<Dog> dogs, boolean attacking) {
@@ -350,19 +378,24 @@ public final class CommandManager {
     }
 
     private void comeHere(Player player, List<Dog> dogs) {
-        int teleported = 0;
-        for (Dog dog : dogs) {
-            Wolf wolf = dog.getWolf();
-            if (wolf == null) {
-                Location lastLocation = dog.getDogLocation();
-                if (lastLocation == null || lastLocation.getWorld() == null) continue;
-                lastLocation.getChunk().load(false);
-                wolf = dog.getWolf();
+        MyDog.getTeleportationManager().summonDogs(player, dogs, result -> {
+            if (!player.isOnline()) return;
+            if (result.alreadyRunning()) {
+                reply(player, "command.comehere-running");
+                return;
             }
-            if (wolf != null && MyDog.getTeleportationManager().teleportDogToOwner(dog, player)) teleported++;
-        }
-        if (teleported == 0) reply(player, "command.comehere-none");
-        else reply(player, "command.comehere-success", "count", teleported);
+            if (result.noSafeLocation()) {
+                reply(player, "command.comehere-blocked-destination");
+                return;
+            }
+            if (result.teleported() == 0) reply(player, "command.comehere-none");
+            else reply(player, "command.comehere-success", "count", result.teleported());
+            if (result.blocked() > 0) reply(player, "command.comehere-blocked", "count", result.blocked());
+            if (result.failedLoads() > 0) {
+                reply(player, "command.comehere-load-failed", "count", result.failedLoads());
+            }
+            if (result.limitReached()) reply(player, "command.comehere-limit");
+        });
     }
 
     private void rename(CommandSender sender, String[] args) {
@@ -615,7 +648,9 @@ public final class CommandManager {
                 for (Dog dog : sortedDogs(player)) candidates.add(Integer.toString(dog.getIdentifier()));
                 if (Set.of(CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
                         CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
-                        CommandSettings.Action.DEFENCE).contains(action)) candidates.add("tümü");
+                        CommandSettings.Action.DEFENCE, CommandSettings.Action.PUT_DOWN).contains(action)) {
+                    candidates.add("tümü");
+                }
             }
         } else if (args.length == 3 && settings.action(args[0]) == CommandSettings.Action.TRADE) {
             for (Player player : plugin.getServer().getOnlinePlayers()) {

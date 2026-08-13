@@ -21,6 +21,7 @@ class PluginDescriptorTest {
             assertFalse(descriptor.contains("  kopek:\n"));
             assertFalse(descriptor.contains("  mydog:\n"));
             assertTrue(descriptor.contains("  mydog.heal:\n"));
+            assertTrue(descriptor.contains("  mydog.limit.bypass:\n"));
             assertFalse(descriptor.contains("aliases:"));
 
             YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(descriptor));
@@ -31,6 +32,7 @@ class PluginDescriptorTest {
             assertEquals(List.of("köpek"), yaml.getConfigurationSection("commands").getKeys(false).stream().toList());
             assertFalse(yaml.contains("permissions.mydog.revive"));
             assertTrue(yaml.getBoolean("permissions.mydog.all.children.mydog.update"));
+            assertEquals("op", yaml.getString("permissions.mydog.limit.bypass.default"));
         }
     }
 }

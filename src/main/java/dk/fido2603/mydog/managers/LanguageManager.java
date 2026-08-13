@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 public final class LanguageManager {
+    private static final String LEGACY_CHAT_PREFIX = "Settings.ChatPrefix";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z][A-Za-z0-9]*)}");
     private static final Map<String, String> LEGACY_PATHS = Map.of(
             "pet.level-up", "PlayerInteraction.LevelUpString",
@@ -68,6 +69,9 @@ public final class LanguageManager {
         if (replacements.length % 2 != 0) throw new IllegalArgumentException("Yer tutucular anahtar/değer çifti olmalı");
         Map<String, Component> values = new LinkedHashMap<>();
         if (plugin.getCommandManager() != null) values.putAll(plugin.getCommandManager().languagePlaceholders());
+        if (!"general.prefix".equals(key)) {
+            values.put("prefix", render(messages.getString("general.prefix", "&b[MyDog] &r"), values));
+        }
         for (int index = 0; index < replacements.length; index += 2) {
             String name = String.valueOf(replacements[index]);
             Object value = replacements[index + 1];
@@ -128,15 +132,20 @@ public final class LanguageManager {
                         .replace("{deadDogLevelString}", "{deadDogLevel}"));
             }
         }
+        Object legacyPrefix = mainConfig.get(LEGACY_CHAT_PREFIX);
+        if (legacyPrefix instanceof String prefix && !prefix.isBlank()) {
+            values.put("general.prefix", "&b[" + prefix + "] &r");
+        }
         return values;
     }
 
     static boolean legacyPathsPresent(FileConfiguration mainConfig) {
-        return LEGACY_PATHS.values().stream().anyMatch(mainConfig::isSet);
+        return mainConfig.isSet(LEGACY_CHAT_PREFIX) || LEGACY_PATHS.values().stream().anyMatch(mainConfig::isSet);
     }
 
     static void removeLegacyPaths(FileConfiguration mainConfig) {
         for (String path : LEGACY_PATHS.values()) mainConfig.set(path, null);
+        mainConfig.set(LEGACY_CHAT_PREFIX, null);
     }
 
     private void migrateMainConfig(FileConfiguration mainConfig) throws IOException {

@@ -28,7 +28,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class LanguageFileSynchronizer {
-    static final int SCHEMA_VERSION = 1;
+    static final int SCHEMA_VERSION = 2;
     private static final long MAX_FILE_BYTES = 1_048_576L;
     private static final int MAX_MESSAGE_LENGTH = 8_192;
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([A-Za-z][A-Za-z0-9]*)}");
@@ -107,6 +107,12 @@ final class LanguageFileSynchronizer {
 
         for (String key : canonicalKeys) {
             Object existing = current.get(key);
+            if (existing instanceof String message && message.contains("{chatPrefix}")) {
+                existing = message.replace("[{chatPrefix}]", "{prefix}")
+                        .replace("{chatPrefix}", "{prefix}");
+                current.set(key, existing);
+                repairs.add("eski prefix yer tutucusu güncellendi: " + key);
+            }
             String defaultMessage = defaults.getString(key);
             if (validMessage(existing) && placeholders((String) existing).equals(placeholders(defaultMessage))) continue;
             String migrated = migrations.get(key);

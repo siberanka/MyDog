@@ -18,6 +18,7 @@ permissions:
     default: false
     children:
       mydog.all: true
+      mydog.limit.bypass: true
   mydog.all:
     description: MyDog eklentisinin tüm komut izinlerini verir
     default: false
@@ -42,8 +43,11 @@ permissions:
       mydog.trade: true
       mydog.update: true
   mydog.limit.*:
-    description: Bir oyuncunun evcilleştirebileceği köpek sayısını sınırlar
+    description: config.yml içindeki mydog.limit.<grup> düğümleri için permission üst düğümü
     default: false
+  mydog.limit.bypass:
+    description: Oyuncuyu bütün köpek sayısı sınırlarından muaf tutar
+    default: op
   mydog.teleport:
     description: Oyuncunun köpeklerini yanına ışınlamasına izin verir
     default: true
@@ -63,7 +67,7 @@ permissions:
     description: Oyuncunun köpek bilgilerini görmesine izin verir
     default: true
   mydog.heal:
-    description: Oyuncunun ana elindeki bifteklerle kendi köpeklerini iyileştirmesine izin verir
+    description: Oyuncunun config sırasındaki normal malzemelerle kendi köpeklerini iyileştirmesine izin verir
     default: true
   mydog.rename:
     description: Oyuncunun köpeklerini adlandırmasına izin verir

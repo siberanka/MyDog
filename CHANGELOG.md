@@ -1,5 +1,16 @@
 # Değişiklik günlüğü
 
+## 1.2.0 - 2026-08-13
+
+- Modern Vanilla `wolf_food` etiketindeki 18 malzeme sıralı `DogSettings.HealingMaterials` listesiyle yapılandırılabilir hale getirildi; komut ve doğrudan besleme aynı doğrulanmış listeyi kullanır.
+- İyileştirme, depolama envanterini malzeme ve slot önceliğiyle işler; özel verili eşyaları reddeder, slot değişiminde kapalı kalır ve dupe üretmeyen doğrulamalı rollback uygular.
+- Mesaj prefix'inin köşeli parantezler dahil tamamı `lang.yml/general.prefix` içine taşındı; eski `{chatPrefix}` mesajları yedekli ve tek seferlik olarak `{prefix}` biçimine geçirilir.
+- Engelli dünyalar ve bağımsız küboid bölgeler için ışınlanma politikası eklendi.
+- `/köpek çağır`, kapalı kaynak chunk'ları yalnızca gerektiğinde eşzamansız ve sırayla yükler; MyDog ticket'ları işlem, hata, zaman aşımı ve kapanış yollarında kaldırılır.
+- `DogSettings.Limits` altında varsayılan ve permission grup limitleri ile `mydog.limit.bypass` eklendi; evcilleştirme, üreme, eski evcil kayıt ve takas yolları merkezî kontrole bağlandı.
+- `/köpek uyut tümü` eklendi; en çok 512 yüklü köpeği işler, yüklü olmayan köpek kayıtlarını güvenlik için korur.
+- Geçersiz iyileştirme, bölge ve limit girdileri tek `config.yml` yedeğinden sonra düzeltilir; sınırlar tüm kullanıcı kontrollü listelerde uygulanır.
+
 ## 1.1.0 - 2026-08-13
 
 - Ana eldeki normal biftekleri köpek kimliği sırasıyla, her biftekte en fazla 2 can olacak şekilde tüketen `/köpek iyileştir <kimlik|tümü>` komutu eklendi.
