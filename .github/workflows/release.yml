@@ -27,9 +27,9 @@ jobs:
             maven_args: "-Ppaper-26.2"
     steps:
       - name: Kaynak kodu al
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
       - name: Java ${{ matrix.java }} kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
@@ -46,10 +46,10 @@ jobs:
 
     steps:
       - name: Kaynak kodu al
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Java 21 kur
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
