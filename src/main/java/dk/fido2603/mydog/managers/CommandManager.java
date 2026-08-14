@@ -32,6 +32,16 @@ import java.util.Set;
 public final class CommandManager {
     private static final Locale TURKISH = Locale.forLanguageTag("tr-TR");
     private static final double MAX_TRADE_PRICE = 1_000_000_000_000D;
+    private static final Set<CommandSettings.Action> DOG_SELECTOR_ACTIONS = Set.of(
+            CommandSettings.Action.STATS, CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE,
+            CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
+            CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
+            CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
+            CommandSettings.Action.TRADE);
+    private static final Set<CommandSettings.Action> ALL_SELECTOR_ACTIONS = Set.of(
+            CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
+            CommandSettings.Action.STAND, CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE,
+            CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE);
 
     private final MyDog plugin;
     private final DogHealingService healingService;
@@ -668,7 +678,7 @@ public final class CommandManager {
         return positiveInteger(separator < 0 ? value : value.substring(0, separator));
     }
 
-    static String renameSuggestion(int identifier, String dogName) {
+    static String dogSuggestion(int identifier, String dogName) {
         String safeName = dogName == null ? "" : dogName.strip()
                 .replace(':', '_').replaceAll("\\s+", "_");
         return identifier + ":" + safeName;
@@ -709,16 +719,9 @@ public final class CommandManager {
             addIfPermitted(sender, candidates, "mydog.save", CommandSettings.Action.SAVE);
         } else if (sender instanceof Player player && args.length == 2) {
             CommandSettings.Action action = settings.action(args[0]);
-            if (action != null && Set.of(CommandSettings.Action.STATS, CommandSettings.Action.HEAL,
-                    CommandSettings.Action.COME_HERE,
-                    CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
-                    CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
-                    CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
-                    CommandSettings.Action.TRADE).contains(action)) {
+            if (usesDogSelector(action)) {
                 for (Dog dog : sortedDogs(player)) {
-                    candidates.add(action == CommandSettings.Action.RENAME
-                            ? renameSuggestion(dog.getIdentifier(), dog.getDogName())
-                            : Integer.toString(dog.getIdentifier()));
+                    candidates.add(dogSuggestion(dog.getIdentifier(), dog.getDogName()));
                 }
                 if (supportsAll(action)) {
                     candidates.add("tümü");
@@ -782,9 +785,11 @@ public final class CommandManager {
     }
 
     static boolean supportsAll(CommandSettings.Action action) {
-        return Set.of(CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
-                CommandSettings.Action.STAND, CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE,
-                CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE).contains(action);
+        return ALL_SELECTOR_ACTIONS.contains(action);
+    }
+
+    static boolean usesDogSelector(CommandSettings.Action action) {
+        return DOG_SELECTOR_ACTIONS.contains(action);
     }
 
     private void addIfPermitted(CommandSender sender, List<String> target, String permission,

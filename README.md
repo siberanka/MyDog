@@ -157,9 +157,11 @@ kurdun hitbox'ı üzerindeyken gösterir. Her iki mod da ek entity, hologram tak
 hareket paketi üretmez. Eski `AUTO`, `PACKET_EVENTS`, `DISPLAY_ENTITY`, `NameDisplayHeight` ve
 `OnlyShowNametagOnHover` ayarları ilk yüklemede yedeklenerek bu iki moddan uygun olana taşınır.
 
-`/köpek adlandır` komutunun ikinci argümanında sekmeye basıldığında öneriler
-`kimlik:güncel_ad` biçimindedir. Örneğin `12:Kara_Baş` doğrudan seçilip ardından yeni ad yazılabilir;
-sunucu yalnızca kimliği işler ve sahipliği yeniden doğrular.
+Köpek kimliği alan bütün komutların ikinci argümanında sekmeye basıldığında öneriler
+`kimlik:güncel_ad` biçimindedir. Örneğin `12:Kara_Baş` çağırma, iyileştirme, durum, oturma,
+kip, adlandırma, kimlik, seviye, takas, uyutma ve özgür bırakma komutlarında doğrudan seçilebilir;
+sunucu yalnızca kimliği işler ve sahipliği yeniden doğrular. Toplu işlem destekleyen komutlarda
+`tümü` seçeneği ayrıca korunur.
 
 ## Hata ve uyumluluk tanılaması
 

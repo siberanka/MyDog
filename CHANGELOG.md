@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 1.5.0 - 2026-08-14
+
+- Köpek kimliği alan bütün komutların sekme önerileri `kimlik:güncel_ad` biçiminde birleştirildi.
+- Önerideki ad yalnızca okunabilirlik içindir; komut çalışırken sayısal kimlik ayrıştırılır ve köpeğin güncel sahipliği sunucu tarafında yeniden doğrulanır.
+- `tümü` destekleyen komutlarda toplu seçici korunur ve PacketEvents mevcutsa kimlik/ad önerilerinin üstünde gösterilir.
+
 ## 1.4.0 - 2026-08-14
 
 - `/köpek adlandır` kimlik tamamlamaları `kimlik:güncel_ad` biçiminde gösterilir; seçilen öneri doğrudan geçerli bir komut argümanı olarak kullanılabilir.

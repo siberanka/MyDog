@@ -54,12 +54,22 @@ class CommandManagerTest {
     }
 
     @Test
-    void renameSuggestionsKeepTheIdentifierExecutableAndShowTheCurrentName() {
-        assertEquals("12:Kara_Baş", CommandManager.renameSuggestion(12, "Kara Baş"));
+    void allDogSelectorSuggestionsKeepTheIdentifierExecutableAndShowTheCurrentName() {
+        assertEquals("12:Kara_Baş", CommandManager.dogSuggestion(12, "Kara Baş"));
         assertEquals(12, CommandManager.dogIdentifier("12:Kara_Baş"));
         assertEquals(12, CommandManager.dogIdentifier("12"));
         assertNull(CommandManager.dogIdentifier("12:"));
         assertNull(CommandManager.dogIdentifier(":Kara"));
+
+        for (CommandSettings.Action action : List.of(
+                CommandSettings.Action.STATS, CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE,
+                CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
+                CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
+                CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
+                CommandSettings.Action.TRADE)) {
+            assertTrue(CommandManager.usesDogSelector(action), action.name());
+        }
+        assertFalse(CommandManager.usesDogSelector(CommandSettings.Action.HELP));
     }
 
     /** Mirrors Paper 26.x: key-based removal works, but entrySet iterator removal does not. */
