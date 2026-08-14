@@ -47,6 +47,7 @@ Commands:
     ComeHere: [çağır]
     Attack: [saldır]
     Defence: [savun]
+    Calm: [sakinleştir]
     Sit: [otur]
     Stand: [kalk]
     Rename: [adlandır]
@@ -69,6 +70,7 @@ Commands:
 - `/köpek iyileştir <köpek|tümü>`
 - `/köpek saldır <köpek>`
 - `/köpek savun <köpek>`
+- `/köpek sakinleştir <köpek|tümü>`
 - `/köpek otur <köpek|tümü>`
 - `/köpek kalk <köpek|tümü>`
 - `/köpek çağır <köpek|tümü>`
@@ -86,6 +88,11 @@ Commands:
 - `/köpek güncelleme`
 
 Oyun içindeki `/köpek yardım` çıktısı yalnızca oyuncunun yetkili olduğu komutları gösterir.
+
+`/köpek sakinleştir <kimlik:güncel_ad|tümü>`, seçilen köpeklerin saldırı kipini kapatır ve yüklü
+kurtların mevcut hedefini temizler. Toplu kullanım kimlik sırasındaki en fazla 512 köpeği tek bir
+veri kayıt batch'iyle işler; kapalı chunk açmaz. Komut varsayılan olarak açık `mydog.calm` yetkisini
+kullanır.
 
 `/köpek iyileştir`, oyuncunun depolama envanterindeki malzemeleri `DogSettings.HealingMaterials` sırasına, aynı malzemede de slot sırasına göre kullanır. İzin verilen 18 modern Vanilla kurt yiyeceğinin tamamı oluşturulan `config.yml` yorumlarında yazılıdır; her biri eşya başına en fazla 2 can yeniler. Boş liste iyileştirmeyi kapatır. Özel isim, lore, PDC veya başka özel veri taşıyan eşyalar tüketilmez. Başka bir eklentinin `EntityRegainHealthEvent` iptal/değişiklik kararı uygulanır; başarısız sağlık işleminde yalnızca değişmediği doğrulanan slot geri alınır. Komut yaratıcı modda da malzeme tüketir ve tek çağrıda en çok 512 hedef/öğe işler.
 
@@ -141,6 +148,36 @@ Settings:
 MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kayıt sırasında MythicMobs etkin mobları, MCPets'in `AlmPet` işaretli petleri, Citizens/NPC işaretleri ve WildStacker'da birden fazla varlık içeren yığınlar reddedilir. Bu denetimler isteğe bağlı eklentilere sabit bağımlılık eklemeden, çalışma anındaki resmi API/işaretler üzerinden yapılır.
 
 ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa MyDog yalnızca taban kurdun gerçek Vanilla adını günceller; ayrı hologram veya sahte paket entity'si oluşturmaz. Model eklentisi taban entity adını istemcide gizliyorsa görünürlük o model eklentisinin davranışına bağlıdır. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
+
+## Takım ve klan dost ateşi
+
+MyDog, köpeğin sahibini saldırının tarafı kabul ederek BetterTeams, SimpleClans ve Towny'nin canlı
+takım/klan PvP kararlarını uygular. Aynı takım veya korunan müttefik oyuncular köpeğe hasar veremez;
+köpek de onları hedefleyemez ve onlara hasar veremez. İlgili eklentide takım/klan dost ateşi ya da
+PvP açıldığında saldırıya izin verilir. Bilinen entegrasyonlar karar vermediğinde aynı Vanilla
+scoreboard takımının `friendlyFire` ayarı geri dönüş olarak kullanılır.
+
+```yaml
+Compatibility:
+  TeamProtection:
+    Enabled: true
+    BetterTeams: true
+    SimpleClans: true
+    Towny: true
+    ScoreboardFallback: true
+```
+
+Entegrasyonlar periyodik oyuncu veya takım taraması yapmaz; yalnızca gerçek hedef/hasar olayı
+oluştuğunda bellek içindeki API durumunu okur. Bukkit entity ve takım API'leri thread güvenli
+olmadığından bu kısa kararlar olayın sahibi olan sunucu thread'inde çalışır; ağ veya disk I/O'su
+yapılmaz. Bir bağımlılık enable/disable edildiğinde ya da MyDog `/köpek yenile` ile yeniden
+yüklendiğinde sağlayıcı listesi atomik olarak yeniden kurulur. API uyumsuzluğu hata döngüsü
+oluşturmadan reload'a kadar köpek-oyuncu savaşını güvenli biçimde kapatır ve ayrıntıyı `error.log`
+içine yazar; yönetici sorunlu sağlayıcıyı config'den kapatabilir.
+
+15 Ağustos 2026 tarihinde BetterTeams 5.1.6, SimpleClans 2.19.2 ve Towny 0.103.2.0 API
+sözleşmeleri doğrulanmıştır. Diğer takım eklentileri Vanilla scoreboard takımı yayımlıyorsa geri
+dönüş katmanından yararlanır; özel ve belgelenmemiş bir takım modeli ayrıca sağlayıcı gerektirir.
 
 `PlayerInteraction.LevelUpSound`, `minecraft:entity.wolf.ambient` gibi geçerli bir Vanilla registry anahtarı veya resource pack tarafından sağlanan `namespace:path` biçiminde bir ses kabul eder. Kaldırılmış/geçersiz Vanilla değerleri config yedeği alındıktan sonra güvenli varsayılana çevrilir; ses geri bildirimi XP ve seviye kaydını engellemez.
 

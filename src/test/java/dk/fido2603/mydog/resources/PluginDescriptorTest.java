@@ -27,11 +27,14 @@ class PluginDescriptorTest {
             YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new StringReader(descriptor));
             assertEquals(List.of("HeroGamers", "siberanka"), yaml.getStringList("authors"));
             assertTrue(yaml.getStringList("softdepend").containsAll(
-                    List.of("MythicMobs", "MCPets", "ModelEngine", "BetterModel", "WildStacker", "packetevents")));
+                    List.of("MythicMobs", "MCPets", "ModelEngine", "BetterModel", "WildStacker", "packetevents",
+                            "BetterTeams", "SimpleClans", "Towny")));
             assertTrue(yaml.isConfigurationSection("commands.köpek"));
             assertEquals(List.of("köpek"), yaml.getConfigurationSection("commands").getKeys(false).stream().toList());
             assertFalse(yaml.contains("permissions.mydog.revive"));
             assertTrue(yaml.getBoolean("permissions.mydog.all.children.mydog.update"));
+            assertTrue(yaml.getBoolean("permissions.mydog.all.children.mydog.calm"));
+            assertTrue(yaml.getBoolean("permissions.mydog.calm.default"));
             assertEquals("op", yaml.getString("permissions.mydog.limit.bypass.default"));
         }
     }

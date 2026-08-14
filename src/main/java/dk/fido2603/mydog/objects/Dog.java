@@ -275,7 +275,6 @@ public class Dog {
         MyDog.instance().logDebug("Toggling dog mode.");
         this.setIsAngry(angry);
         setDogCustomName();
-        MyDog.getDogManager().saveTimed();
     }
 
     public void sit(boolean sit) {

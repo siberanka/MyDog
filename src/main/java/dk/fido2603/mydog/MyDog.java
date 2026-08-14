@@ -5,6 +5,7 @@ import dk.fido2603.mydog.objects.LevelFactory.Level;
 import dk.fido2603.mydog.listeners.DamageListener;
 import dk.fido2603.mydog.listeners.UpdateNotificationListener;
 import dk.fido2603.mydog.listeners.WolfMainListener;
+import dk.fido2603.mydog.listeners.TeamCombatListener;
 import dk.fido2603.mydog.managers.CommandManager;
 import dk.fido2603.mydog.managers.DogManager;
 import dk.fido2603.mydog.managers.PermissionsManager;
@@ -17,6 +18,8 @@ import dk.fido2603.mydog.managers.HealingMaterialSettings;
 import dk.fido2603.mydog.managers.TeleportPolicy;
 import dk.fido2603.mydog.managers.SoundSettings;
 import dk.fido2603.mydog.managers.NameDisplaySettings;
+import dk.fido2603.mydog.managers.TeamProtectionManager;
+import dk.fido2603.mydog.managers.TeamProtectionSettings;
 import dk.fido2603.mydog.diagnostics.DiagnosticManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
@@ -81,6 +84,7 @@ public class MyDog extends JavaPlugin {
     private static ParticleUtils particleUtils = null;
     private static LanguageManager languageManager = null;
     private static CompatibilityManager compatibilityManager = null;
+    private static TeamProtectionManager teamProtectionManager = null;
     private static DiagnosticManager diagnosticManager = null;
 
     public boolean randomCollarColor = true;
@@ -139,6 +143,7 @@ public class MyDog extends JavaPlugin {
     private List<Material> healingMaterials = HealingMaterialSettings.defaults();
     private TeleportPolicy teleportPolicy = TeleportPolicy.allowAll();
     private DogLimitSettings dogLimitSettings = DogLimitSettings.unlimited();
+    private TeamProtectionSettings teamProtectionSettings = TeamProtectionSettings.DEFAULTS;
 
     public static MyDog instance() {
         return instance;
@@ -170,6 +175,10 @@ public class MyDog extends JavaPlugin {
 
     public static CompatibilityManager getCompatibilityManager() {
         return compatibilityManager;
+    }
+
+    public static TeamProtectionManager getTeamProtectionManager() {
+        return teamProtectionManager;
     }
 
     public DiagnosticManager getDiagnostics() {
@@ -231,6 +240,7 @@ public class MyDog extends JavaPlugin {
     public void onDisable() {
         pluginEnabled = false;
         if (commands != null) commands.close();
+        if (teamProtectionManager != null) teamProtectionManager.shutdown();
         if (compatibilityManager != null) compatibilityManager.shutdown();
         if (teleportationManager != null) teleportationManager.shutdown();
         getServer().getScheduler().cancelTasks(this);
@@ -269,6 +279,7 @@ public class MyDog extends JavaPlugin {
         damageListener = new DamageListener(this);
         dogManager = new DogManager(this);
         compatibilityManager = new CompatibilityManager(this);
+        teamProtectionManager = new TeamProtectionManager(this);
         teleportationManager = new TeleportationManager(this);
         levelFactory = new LevelFactory(this);
         languageManager = new LanguageManager(this);
@@ -293,8 +304,10 @@ public class MyDog extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(tameListener, this);
         getServer().getPluginManager().registerEvents(damageListener, this);
+        getServer().getPluginManager().registerEvents(new TeamCombatListener(this, teamProtectionManager), this);
         getServer().getPluginManager().registerEvents(new UpdateNotificationListener(this), this);
         compatibilityManager.start();
+        teamProtectionManager.start();
         diagnosticManager.environmentSnapshot();
         getLogger().info("Ayrıntılı tanılama kaydı: "
                 + getDataFolder().toPath().resolve("error.log").toAbsolutePath().normalize());
@@ -343,21 +356,24 @@ public class MyDog extends JavaPlugin {
         DogLimitSettings.Result limitResult = DogLimitSettings.load(config);
         SoundSettings.Result soundResult = SoundSettings.load(config);
         NameDisplaySettings.Result nameDisplayResult = NameDisplaySettings.load(config);
+        TeamProtectionSettings.Result teamProtectionResult = TeamProtectionSettings.load(config);
         this.healingMaterials = healingResult.materials();
         this.teleportPolicy = teleportResult.policy();
         this.dogLimitSettings = limitResult.settings();
         this.levelUpSound = soundResult.soundKey();
         this.nameDisplayMode = nameDisplayResult.mode();
+        this.teamProtectionSettings = teamProtectionResult.settings();
         HealingMaterialSettings.write(config, healingMaterials);
         teleportPolicy.write(config);
         dogLimitSettings.write(config);
         SoundSettings.write(config, levelUpSound);
         NameDisplaySettings.write(config, nameDisplayMode);
+        teamProtectionSettings.write(config);
         if (healingResult.repaired() || teleportResult.repaired() || limitResult.repaired()
-                || soundResult.repaired() || nameDisplayResult.repaired()) {
+                || soundResult.repaired() || nameDisplayResult.repaired() || teamProtectionResult.repaired()) {
             try {
                 java.nio.file.Path backup = ConfigurationRepair.backupAndSave(this, config);
-                getLogger().warning("config.yml içindeki geçersiz iyileştirme, ışınlanma, limit, ses veya isim gösterim girdileri "
+                getLogger().warning("config.yml içindeki eksik veya geçersiz iyileştirme, ışınlanma, limit, ses, isim gösterim ya da takım uyumluluğu girdileri "
                         + "düzeltildi" + (backup == null ? "." : "; yedek: " + backup.getFileName()));
                 if (soundResult.repaired()) {
                     getDiagnostics().warning("LEVEL_UP_SOUND_REPAIRED",
@@ -430,6 +446,7 @@ public class MyDog extends JavaPlugin {
         }
 
         commands.reloadConfiguration(config);
+        teamProtectionManager.reload(teamProtectionSettings);
         dogManager.load();
         compatibilityManager.refreshLoadedNames();
     }
@@ -449,7 +466,7 @@ public class MyDog extends JavaPlugin {
     }
 
     public void saveSettings() {
-        config.set("schema-version", 2);
+        config.set("schema-version", 3);
         config.set("Settings.ServerName", this.serverName);
         config.set("Settings.Debug", this.debug);
         config.set("Settings.ChatPrefix", null);
@@ -480,6 +497,7 @@ public class MyDog extends JavaPlugin {
         HealingMaterialSettings.write(config, healingMaterials);
         teleportPolicy.write(config);
         dogLimitSettings.write(config);
+        teamProtectionSettings.write(config);
 
         // Levels
         for (Integer level : this.dogLevels.keySet()) {

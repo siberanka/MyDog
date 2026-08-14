@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 1.6.0 - 2026-08-15
+
+- BetterTeams, SimpleClans ve Towny için yaşam döngüsüne dayanıklı, isteğe bağlı takım/klan dost ateşi sağlayıcıları eklendi; bilinen sağlayıcı yoksa Vanilla scoreboard `friendlyFire` politikası uygulanır.
+- Köpeklerin korunan takım/klan üyelerini hedeflemesi ve onlara hasar vermesi, takım arkadaşlarının da köpeğe yakın dövüş veya projectile hasarı vermesi engellendi; sağlayıcının canlı PvP/dost ateşi ayarı saldırıya izin veriyorsa bu karar korunur.
+- Harici bir koruma eklentisinin iptal ettiği oyuncu saldırılarında köpeğin hedefi temizlenerek sürekli pathfinding ve iptal edilen vuruş denemeleri önlendi.
+- `/köpek sakinleştir <kimlik:güncel_ad|tümü>` eklendi; saldırı kipini ve yüklü hedefi temizler, toplu işlem 512 köpekle sınırlıdır ve kayıt taleplerini tek batch'te birleştirir.
+- Entegrasyonlar bağımlılık enable/disable ve MyDog reload sırasında atomik yenilenir; kırık API sağlayıcısı hata döngüsü oluşturmadan reload'a kadar köpek-oyuncu savaşını güvenli biçimde kapatıp ayrıntıyı `error.log` içine kaydeder.
+
 ## 1.5.0 - 2026-08-14
 
 - Köpek kimliği alan bütün komutların sekme önerileri `kimlik:güncel_ad` biçiminde birleştirildi.

@@ -26,6 +26,8 @@ public class DogManager {
     private File dogsConfigFile = null;
     private final Random random = new Random();
     private long lastSaveTime = 0L;
+    private int mutationBatchDepth;
+    private boolean batchedSaveRequested;
 
     private static final long TRADE_TTL_MILLIS = 30_000L;
     private static final double MAX_TRADE_PRICE = 1_000_000_000_000D;
@@ -82,6 +84,10 @@ public class DogManager {
     }
 
     public void saveTimed() {
+        if (mutationBatchDepth > 0) {
+            batchedSaveRequested = true;
+            return;
+        }
         if (plugin.instantSave) {
             save();
             return;
@@ -92,6 +98,21 @@ public class DogManager {
         }
 
         save();
+    }
+
+    /** Coalesces repeated save requests from one bounded, synchronous command mutation. */
+    public void runMutationBatch(Runnable mutation) {
+        Objects.requireNonNull(mutation, "mutation");
+        mutationBatchDepth++;
+        try {
+            mutation.run();
+        } finally {
+            mutationBatchDepth--;
+            if (mutationBatchDepth == 0 && batchedSaveRequested) {
+                batchedSaveRequested = false;
+                saveTimed();
+            }
+        }
     }
 
     public FileConfiguration getDogsConfig() {

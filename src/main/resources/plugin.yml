@@ -5,7 +5,7 @@ api-version: '1.21'
 authors: [HeroGamers, siberanka]
 description: Paper 1.21.x ve 26.x için modern köpek yönetimi eklentisi.
 website: https://github.com/siberanka/MyDog
-softdepend: [Vault, MythicMobs, MCPets, ModelEngine, BetterModel, WildStacker, packetevents]
+softdepend: [Vault, MythicMobs, MCPets, ModelEngine, BetterModel, WildStacker, packetevents, BetterTeams, SimpleClans, Towny]
 
 commands:
   köpek:
@@ -38,6 +38,7 @@ permissions:
       mydog.editlevel: true
       mydog.sit: true
       mydog.togglemode: true
+      mydog.calm: true
       mydog.pet: true
       mydog.pet.others: true
       mydog.trade: true
@@ -80,6 +81,9 @@ permissions:
     default: true
   mydog.togglemode:
     description: Oyuncunun saldırı ve savunma kipini değiştirmesine izin verir
+    default: true
+  mydog.calm:
+    description: Oyuncunun kendi köpeklerinin saldırı hedeflerini temizlemesine izin verir
     default: true
   mydog.pet:
     description: Oyuncunun kendi köpeğini sevmesine izin verir

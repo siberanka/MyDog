@@ -39,6 +39,7 @@ class CommandManagerTest {
     @Test
     void freeCommandSupportsAllSelector() {
         assertTrue(CommandManager.supportsAll(CommandSettings.Action.FREE));
+        assertTrue(CommandManager.supportsAll(CommandSettings.Action.CALM));
         assertFalse(CommandManager.supportsAll(CommandSettings.Action.RENAME));
     }
 
@@ -64,7 +65,7 @@ class CommandManagerTest {
         for (CommandSettings.Action action : List.of(
                 CommandSettings.Action.STATS, CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE,
                 CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
-                CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
+                CommandSettings.Action.DEFENCE, CommandSettings.Action.CALM, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
                 CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
                 CommandSettings.Action.TRADE)) {
             assertTrue(CommandManager.usesDogSelector(action), action.name());

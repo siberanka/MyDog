@@ -35,13 +35,13 @@ public final class CommandManager {
     private static final Set<CommandSettings.Action> DOG_SELECTOR_ACTIONS = Set.of(
             CommandSettings.Action.STATS, CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE,
             CommandSettings.Action.SIT, CommandSettings.Action.STAND, CommandSettings.Action.ATTACK,
-            CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
+            CommandSettings.Action.DEFENCE, CommandSettings.Action.CALM, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
             CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
             CommandSettings.Action.TRADE);
     private static final Set<CommandSettings.Action> ALL_SELECTOR_ACTIONS = Set.of(
             CommandSettings.Action.HEAL, CommandSettings.Action.COME_HERE, CommandSettings.Action.SIT,
             CommandSettings.Action.STAND, CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE,
-            CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE);
+            CommandSettings.Action.CALM, CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE);
 
     private final MyDog plugin;
     private final DogHealingService healingService;
@@ -119,6 +119,7 @@ public final class CommandManager {
         values.put("comeHere", label(CommandSettings.Action.COME_HERE));
         values.put("attack", label(CommandSettings.Action.ATTACK));
         values.put("defence", label(CommandSettings.Action.DEFENCE));
+        values.put("calm", label(CommandSettings.Action.CALM));
         values.put("sit", label(CommandSettings.Action.SIT));
         values.put("stand", label(CommandSettings.Action.STAND));
         values.put("rename", label(CommandSettings.Action.RENAME));
@@ -165,6 +166,7 @@ public final class CommandManager {
             case STAND -> withDogs(sender, args, "mydog.sit", (player, dogs) -> setSitting(sender, dogs, false));
             case ATTACK -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, true));
             case DEFENCE -> withDogs(sender, args, "mydog.togglemode", (player, dogs) -> setAttackMode(sender, dogs, false));
+            case CALM -> withDogs(sender, args, "mydog.calm", 513, (player, dogs) -> calm(player, dogs));
             case RENAME -> rename(sender, args);
             case SET_ID -> setIdentifier(sender, args);
             case SET_LEVEL -> setLevel(sender, args);
@@ -192,6 +194,7 @@ public final class CommandManager {
         help(sender, "mydog.comehere", "help.çağır");
         help(sender, "mydog.sit", "help.otur");
         help(sender, "mydog.togglemode", "help.kip");
+        help(sender, "mydog.calm", "help.sakinleştir");
         help(sender, "mydog.rename", "help.adlandır");
         help(sender, "mydog.setid", "help.kimlik");
         help(sender, "mydog.putdown", "help.uyut");
@@ -409,9 +412,36 @@ public final class CommandManager {
     }
 
     private void setAttackMode(CommandSender sender, List<Dog> dogs, boolean attacking) {
-        for (Dog dog : dogs) dog.setAngryMode(attacking);
+        MyDog.getDogManager().runMutationBatch(() -> {
+            for (Dog dog : dogs) dog.setAngryMode(attacking);
+        });
         reply(sender, "command.mode-result", "count", dogs.size(),
                 "mode", plugin.getLanguageManager().message(attacking ? "command.attack-mode" : "command.defence-mode"));
+    }
+
+    private void calm(Player player, List<Dog> dogs) {
+        int limit = Math.min(dogs.size(), 512);
+        int[] calmed = {0};
+        int[] failed = {0};
+        MyDog.getDogManager().runMutationBatch(() -> {
+            for (int index = 0; index < limit; index++) {
+                Dog dog = dogs.get(index);
+                try {
+                    dog.setAngryMode(false);
+                    Wolf wolf = dog.getWolf();
+                    if (wolf != null && wolf.getTarget() != null) wolf.setTarget(null);
+                    calmed[0]++;
+                } catch (RuntimeException | LinkageError exception) {
+                    failed[0]++;
+                    plugin.getDiagnostics().errorRateLimited("calm-" + dog.getDogId(), 60_000L,
+                            "CALM_DOG_FAILED", "Köpek sakinleştirilirken hedef veya kip temizlenemedi.",
+                            Map.of("playerUuid", player.getUniqueId(), "wolfUuid", dog.getDogId()), exception);
+                }
+            }
+        });
+        if (calmed[0] > 0) reply(player, "command.calm-result", "count", calmed[0]);
+        if (failed[0] > 0) reply(player, "command.calm-failed", "count", failed[0]);
+        if (dogs.size() > 512) reply(player, "command.calm-limit");
     }
 
     private void showStats(Player player, Dog dog) {
@@ -708,6 +738,7 @@ public final class CommandManager {
             addIfPermitted(sender, candidates, "mydog.comehere", CommandSettings.Action.COME_HERE);
             addIfPermitted(sender, candidates, "mydog.sit", CommandSettings.Action.SIT, CommandSettings.Action.STAND);
             addIfPermitted(sender, candidates, "mydog.togglemode", CommandSettings.Action.ATTACK, CommandSettings.Action.DEFENCE);
+            addIfPermitted(sender, candidates, "mydog.calm", CommandSettings.Action.CALM);
             addIfPermitted(sender, candidates, "mydog.rename", CommandSettings.Action.RENAME);
             addIfPermitted(sender, candidates, "mydog.setid", CommandSettings.Action.SET_ID);
             addIfPermitted(sender, candidates, "mydog.putdown", CommandSettings.Action.PUT_DOWN);
