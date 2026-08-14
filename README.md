@@ -140,31 +140,32 @@ Settings:
 
 MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kayıt sırasında MythicMobs etkin mobları, MCPets'in `AlmPet` işaretli petleri, Citizens/NPC işaretleri ve WildStacker'da birden fazla varlık içeren yığınlar reddedilir. Bu denetimler isteğe bağlı eklentilere sabit bağımlılık eklemeden, çalışma anındaki resmi API/işaretler üzerinden yapılır.
 
-ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa taban varlığın adı korunur ve görünür ad için MyDog'a ait bağımsız isim etiketi kullanılır. PacketEvents varsa etiket yalnızca istemcide sahtedir; yoksa geçici bir `TextDisplay` olur. Gösterim köpekle birlikte taşınır; köpek ölünce, özgür bırakılınca veya eklenti kapanınca temizlenir. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
+ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa MyDog yalnızca taban kurdun gerçek Vanilla adını günceller; ayrı hologram veya sahte paket entity'si oluşturmaz. Model eklentisi taban entity adını istemcide gizliyorsa görünürlük o model eklentisinin davranışına bağlıdır. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
 
 `PlayerInteraction.LevelUpSound`, `minecraft:entity.wolf.ambient` gibi geçerli bir Vanilla registry anahtarı veya resource pack tarafından sağlanan `namespace:path` biçiminde bir ses kabul eder. Kaldırılmış/geçersiz Vanilla değerleri config yedeği alındıktan sonra güvenli varsayılana çevrilir; ses geri bildirimi XP ve seviye kaydını engellemez.
 
-İsim etiketi model tarafından gizlenen taban varlığın yolcusu değildir; bağımsız olarak takip edilir. `OnlyShowNametagOnHover` açık olsa bile ModelEngine/BetterModel taban kurdu gizliyorsa istemcinin etiketi görebilmesi için görünür display yedeğine geçilir. Etiket yüksekliği model boyutuna göre `config.yml` içinden ayarlanabilir:
+Köpek adı doğrudan kurdun kendi Vanilla isim alanında tutulur. Görünürlük `config.yml` içinden seçilebilir:
 
 ```yaml
 DogSettings:
-  # AUTO, PACKET_EVENTS veya DISPLAY_ENTITY
-  NameDisplayMode: AUTO
-  NameDisplayHeight: 1.35
+  # KALICI veya HOVER
+  NameDisplayMode: KALICI
 ```
 
-`AUTO` (varsayılan), sunucuda PacketEvents yüklüyse köpek isimlerini istemci taraflı sahte
-etiket paketleriyle gösterir. Bu kip Bukkit dünyasına ek varlık eklemez; entity tick'i, çarpışma,
-kayıt veya sunucu entity-tracker maliyeti üretmez ve yalnızca kurdu zaten takip eden oyunculara
-hareket/değişiklik paketi yollar. PacketEvents yoksa, başlatılmamışsa ya da API uyumsuzsa mevcut
-kendini onaran `TextDisplay` sistemi otomatik olarak kullanılır. `DISPLAY_ENTITY` bu yedeği zorlar;
-`PACKET_EVENTS` paket kipini tercih eder fakat arızada isimleri kaybetmemek için yine güvenli yedeğe düşer.
+`KALICI` (varsayılan) Vanilla etiketi sürekli gösterir; `HOVER` yalnızca oyuncunun nişangâhı
+kurdun hitbox'ı üzerindeyken gösterir. Her iki mod da ek entity, hologram takip görevi veya isim
+hareket paketi üretmez. Eski `AUTO`, `PACKET_EVENTS`, `DISPLAY_ENTITY`, `NameDisplayHeight` ve
+`OnlyShowNametagOnHover` ayarları ilk yüklemede yedeklenerek bu iki moddan uygun olana taşınır.
+
+`/köpek adlandır` komutunun ikinci argümanında sekmeye basıldığında öneriler
+`kimlik:güncel_ad` biçimindedir. Örneğin `12:Kara_Baş` doğrudan seçilip ardından yeni ad yazılabilir;
+sunucu yalnızca kimliği işler ve sahipliği yeniden doğrular.
 
 ## Hata ve uyumluluk tanılaması
 
-Eklenti `plugins/MyDog/error.log` içinde asenkron ve ayrıntılı tanılama kaydı tutar. Sunucu/Paper/Java sürümü, yüklü eklentiler ve sürümleri, MyDog ile ilişkili yakalanmamış Paper hataları, veri kayıt sorunları, entegrasyon API hataları ve isim etiketi sağlık durumu bu dosyaya yazılır.
+Eklenti `plugins/MyDog/error.log` içinde asenkron ve ayrıntılı tanılama kaydı tutar. Sunucu/Paper/Java sürümü, yüklü eklentiler ve sürümleri, MyDog ile ilişkili yakalanmamış Paper hataları, veri kayıt sorunları, entegrasyon API hataları ve Vanilla isim uygulama sorunları bu dosyaya yazılır.
 
-İsim kayıtları; kurt ve display UUID'sini, dünya/konum bilgisini, görünürlük durumunu, model algılama sonucunu, PDC/metadata işaretlerini ve takip eden oyuncu sayılarını içerir. Sunucu durumu sağlıklı görünmesine rağmen istemcide isim yoksa bu kayıt, paket veya model katmanında etkili olabilecek eklentileri karşılaştırmak için kullanılabilir.
+İsim uygulaması başarısız olursa kurt UUID'si, dünya, beklenen ad ve seçili görünürlük modu kaydedilir. MyDog ayrı hologram üretmediğinden istemcide ad görünmüyorsa model/resource-pack eklentilerinin taban entity görünürlüğü ayrıca incelenmelidir.
 
 Disk kullanımının sınırsız büyümemesi için aktif dosya 4 MiB ile sınırlıdır ve en fazla üç eski arşiv (`error.log.1`–`error.log.3`) saklanır. Disk yazımı ana sunucu thread'inde yapılmaz; kuyruk dolarsa atlanan kayıt sayısı ayrıca raporlanır.
 

@@ -495,8 +495,8 @@ public class Dog {
         if (MyDog.getDogManager().getDogsConfig().contains(dogId.toString())) {
             Component customName = getDogCustomName();
             MyDog.instance().logDebug("Setting customName to: " + customName);
-            MyDog.getCompatibilityManager().applyNameDisplay(
-                    wolf, customName, MyDog.instance().onlyShowNametagOnHover);
+            if (!MyDog.getCompatibilityManager().applyNameDisplay(
+                    wolf, customName, MyDog.instance().nameDisplayMode)) return false;
             MyDog.instance().logDebug("Returning true!");
             return true;
         }

@@ -57,9 +57,7 @@ public class MyDog extends JavaPlugin {
     public boolean teleportAllTameables = false;
     private boolean playerDistanceCheck = true;
     public boolean expandedSearch = false;
-    public boolean onlyShowNametagOnHover = false;
     public boolean showLevelsInNametag = true;
-    public double nameDisplayHeight = 1.35D;
     public NameDisplaySettings.Mode nameDisplayMode = NameDisplaySettings.DEFAULT_MODE;
 
     public boolean allowPlayerKillExp = true;
@@ -390,10 +388,7 @@ public class MyDog extends JavaPlugin {
         this.randomCollarColor = config.getBoolean("DogSettings.RandomCollarColor", true);
         this.useLevels = config.getBoolean("DogSettings.UseLevels", true);
         this.teleportOnWorldChange = config.getBoolean("DogSettings.TeleportOnWorldChange", true);
-        this.onlyShowNametagOnHover = config.getBoolean("DogSettings.OnlyShowNametagOnHover", false);
         this.showLevelsInNametag = config.getBoolean("DogSettings.ShowLevelsInNametag", true);
-        this.nameDisplayHeight = boundedDouble(
-                config.getDouble("DogSettings.NameDisplayHeight", 1.35D), 0.25D, 10.0D, 1.35D);
         this.allowPlayerKillExp = config.getBoolean("DogSettings.AllowPlayerKillExp", true);
         this.allowNametagRename = config.getBoolean("DogSettings.AllowNametagRename", true);
         this.allowArrowDamage = config.getBoolean("DogSettings.AllowArrowDamage", false);
@@ -469,9 +464,7 @@ public class MyDog extends JavaPlugin {
         config.set("DogSettings.UseLevels", this.useLevels);
         config.set("DogSettings.TeleportOnWorldChange", this.teleportOnWorldChange);
         config.set("Settings.TeleportAllTameables", this.teleportAllTameables);
-        config.set("DogSettings.OnlyShowNametagOnHover", this.onlyShowNametagOnHover);
         config.set("DogSettings.ShowLevelsInNametag", this.showLevelsInNametag);
-        config.set("DogSettings.NameDisplayHeight", this.nameDisplayHeight);
         NameDisplaySettings.write(config, this.nameDisplayMode);
         config.set("DogSettings.AllowPlayerKillExp", this.allowPlayerKillExp);
         config.set("DogSettings.AllowNametagRename", this.allowNametagRename);

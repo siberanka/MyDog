@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 1.4.0 - 2026-08-14
+
+- `/köpek adlandır` kimlik tamamlamaları `kimlik:güncel_ad` biçiminde gösterilir; seçilen öneri doğrudan geçerli bir komut argümanı olarak kullanılabilir.
+- Köpek adının tek kaynağı `dogs.yml` kaydı ve kurtun kendi Vanilla `customName` alanı yapıldı; yeniden adlandırmadan veya ölümden sonra eski bağımsız etiket kalması engellendi.
+- PacketEvents sahte isim entity'leri, `TextDisplay` hologramları ve bunların hareket/sağlık takip scheduler'ı tamamen kaldırıldı.
+- `DogSettings.NameDisplayMode`, yalnızca Vanilla `KALICI` ve `HOVER` seçeneklerini kabul eder. Eski modlar ve yükseklik/hover girdileri yedek alınarak yeni ayara taşınır.
+- Önceki sürümlerden yüklü dünyalarda kalmış MyDog `TextDisplay` varlıkları açılışta tek seferlik temizlenir; normal çalışmada isimler için ek entity, hareket paketi veya periyodik tarama üretilmez.
+
 ## 1.3.0 - 2026-08-13
 
 - `DogSettings.NameDisplayMode` için `AUTO`, `PACKET_EVENTS` ve `DISPLAY_ENTITY` seçenekleri eklendi.

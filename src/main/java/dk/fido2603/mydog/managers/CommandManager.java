@@ -630,7 +630,7 @@ public final class CommandManager {
     }
 
     private Dog findDog(Player player, String value) {
-        Integer identifier = positiveInteger(value);
+        Integer identifier = dogIdentifier(value);
         if (identifier == null) {
             reply(player, "command.invalid-dog-id");
             return null;
@@ -659,6 +659,19 @@ public final class CommandManager {
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    static Integer dogIdentifier(String value) {
+        if (value == null) return null;
+        int separator = value.indexOf(':');
+        if (separator == 0 || separator == value.length() - 1) return null;
+        return positiveInteger(separator < 0 ? value : value.substring(0, separator));
+    }
+
+    static String renameSuggestion(int identifier, String dogName) {
+        String safeName = dogName == null ? "" : dogName.strip()
+                .replace(':', '_').replaceAll("\\s+", "_");
+        return identifier + ":" + safeName;
     }
 
     private static String normalize(String value) {
@@ -702,7 +715,11 @@ public final class CommandManager {
                     CommandSettings.Action.DEFENCE, CommandSettings.Action.RENAME, CommandSettings.Action.SET_ID,
                     CommandSettings.Action.PUT_DOWN, CommandSettings.Action.FREE, CommandSettings.Action.SET_LEVEL,
                     CommandSettings.Action.TRADE).contains(action)) {
-                for (Dog dog : sortedDogs(player)) candidates.add(Integer.toString(dog.getIdentifier()));
+                for (Dog dog : sortedDogs(player)) {
+                    candidates.add(action == CommandSettings.Action.RENAME
+                            ? renameSuggestion(dog.getIdentifier(), dog.getDogName())
+                            : Integer.toString(dog.getIdentifier()));
+                }
                 if (supportsAll(action)) {
                     candidates.add("tümü");
                 }

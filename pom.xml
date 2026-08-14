@@ -6,7 +6,7 @@
 
     <groupId>io.github.siberanka</groupId>
     <artifactId>mydog</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
     <name>MyDog</name>
     <description>Paper 1.21.x ve 26.x için modern köpek yönetimi eklentisi.</description>
     <url>https://github.com/siberanka/MyDog</url>

@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NameDisplaySettingsTest {
     @Test
-    void defaultsToAutomaticPacketEventsSelection() {
+    void defaultsToPermanentVanillaNameDisplay() {
         NameDisplaySettings.Result result = NameDisplaySettings.load(new YamlConfiguration());
 
-        assertEquals(NameDisplaySettings.Mode.AUTO, result.mode());
+        assertEquals(NameDisplaySettings.Mode.KALICI, result.mode());
         assertFalse(result.repaired());
     }
 
@@ -37,10 +37,27 @@ class NameDisplaySettingsTest {
 
             NameDisplaySettings.Result result = NameDisplaySettings.load(config);
 
-            assertEquals(NameDisplaySettings.Mode.AUTO, result.mode());
+            assertEquals(NameDisplaySettings.Mode.KALICI, result.mode());
             assertTrue(result.repaired());
             NameDisplaySettings.write(config, result.mode());
             assertFalse(NameDisplaySettings.load(config).repaired());
         }
+    }
+
+    @Test
+    void migratesLegacyHologramModesAndRemovesObsoleteEntries() {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set(NameDisplaySettings.PATH, "PACKET_EVENTS");
+        config.set(NameDisplaySettings.LEGACY_HOVER_PATH, true);
+        config.set(NameDisplaySettings.LEGACY_HEIGHT_PATH, 2.5D);
+
+        NameDisplaySettings.Result result = NameDisplaySettings.load(config);
+
+        assertEquals(NameDisplaySettings.Mode.HOVER, result.mode());
+        assertTrue(result.repaired());
+        NameDisplaySettings.write(config, result.mode());
+        assertFalse(config.contains(NameDisplaySettings.LEGACY_HOVER_PATH));
+        assertFalse(config.contains(NameDisplaySettings.LEGACY_HEIGHT_PATH));
+        assertFalse(NameDisplaySettings.load(config).repaired());
     }
 }

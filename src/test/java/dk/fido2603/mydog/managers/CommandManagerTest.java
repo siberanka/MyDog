@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CommandManagerTest {
@@ -49,6 +51,15 @@ class CommandManagerTest {
         assertFalse(CommandManager.isAllSelectorCompletionRequest("/köpek adlandır ", settings));
         assertFalse(CommandManager.isAllSelectorCompletionRequest("/başka uyut ", settings));
         assertFalse(CommandManager.isAllSelectorCompletionRequest("/köpek uyut 1 fazla", settings));
+    }
+
+    @Test
+    void renameSuggestionsKeepTheIdentifierExecutableAndShowTheCurrentName() {
+        assertEquals("12:Kara_Baş", CommandManager.renameSuggestion(12, "Kara Baş"));
+        assertEquals(12, CommandManager.dogIdentifier("12:Kara_Baş"));
+        assertEquals(12, CommandManager.dogIdentifier("12"));
+        assertNull(CommandManager.dogIdentifier("12:"));
+        assertNull(CommandManager.dogIdentifier(":Kara"));
     }
 
     /** Mirrors Paper 26.x: key-based removal works, but entrySet iterator removal does not. */
