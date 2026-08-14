@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 1.7.0 - 2026-08-15
+
+- PetNameFix yaklaşımından esinlenen sahip-takımı isim görünürlüğü düzeltmesi MyDog JAR'ına, NMS/Netty enjeksiyonu olmadan PacketEvents tabanlı olarak eklendi; sunucu tarafındaki gerçek pet sahipliği değiştirilmez.
+- Düzeltme varsayılan olarak yalnızca MyDog köpeklerini kapsar. `Compatibility.OwnerNametagInheritanceFix.ApplyToAllTamedPets: true` ile sahip UUID metadatası bulunan bütün evcil Bukkit petlerine genişletilebilir; geniş kapsam varsayılan kapalıdır.
+- PacketEvents veya entity yaşam döngüsü değiştiğinde dinleyici güvenli biçimde yeniden kurulur; periyodik tarama yapılmaz ve ayrıntılı uyumluluk sorunları `error.log` içine hız sınırlı kaydedilir.
+
 ## 1.6.0 - 2026-08-15
 
 - BetterTeams, SimpleClans ve Towny için yaşam döngüsüne dayanıklı, isteğe bağlı takım/klan dost ateşi sağlayıcıları eklendi; bilinen sağlayıcı yoksa Vanilla scoreboard `friendlyFire` politikası uygulanır.

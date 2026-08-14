@@ -6,8 +6,18 @@ import dk.fido2603.mydog.utils.MessageUtils;
 import net.kyori.adventure.text.Component;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Tameable;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Wolf;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityTameEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.event.world.EntitiesUnloadEvent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
@@ -19,7 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Keeps MyDog ownership isolated from external mob systems and applies vanilla wolf names. */
-public final class CompatibilityManager {
+public final class CompatibilityManager implements Listener {
     private static final Set<String> EXTERNAL_NAMESPACES = Set.of("mythicmobs", "mcpets");
     private static final Set<String> EXTERNAL_METADATA = Set.of(
             "AlmPet", "MythicMob", "MythicMobType", "NPC", "CitizensNPC");
@@ -31,6 +41,8 @@ public final class CompatibilityManager {
     private final NamespacedKey managedKey;
     private final NamespacedKey legacyNameDisplayKey;
     private boolean legacyDisplayCleanupComplete;
+    private PetNametagInheritanceBridge petNametagBridge;
+    private boolean bridgeAllTamedPets;
     private boolean started;
 
     public CompatibilityManager(MyDog plugin) {
@@ -41,6 +53,7 @@ public final class CompatibilityManager {
 
     public void start() {
         started = true;
+        reloadPetNametagBridge();
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             removeLegacyNameDisplaysOnce();
             initializeLoadedNames();
@@ -49,6 +62,7 @@ public final class CompatibilityManager {
 
     public void refreshLoadedNames() {
         if (!started) return;
+        reloadPetNametagBridge();
         removeLegacyNameDisplaysOnce();
         initializeLoadedNames();
     }
@@ -81,6 +95,14 @@ public final class CompatibilityManager {
             markManaged(wolf);
             wolf.customName(name);
             wolf.setCustomNameVisible(mode == NameDisplaySettings.Mode.KALICI);
+            PetNametagInheritanceBridge bridge = petNametagBridge;
+            if (bridge != null && !bridge.track(wolf)) {
+                plugin.getDiagnostics().warningRateLimited("pet-owner-index-" + wolf.getUniqueId(),
+                        WARNING_INTERVAL_MILLIS, "PET_NAMETAG_OWNER_INDEX_MISSING",
+                        "Kurdun sahip metadata alanı bulunamadı; isim görünürlüğü uyumluluğu uygulanamadı.",
+                        Map.of("wolfUuid", wolf.getUniqueId(), "world", wolf.getWorld().getKey(),
+                                "serverVersion", plugin.getServer().getMinecraftVersion()));
+            }
             return true;
         } catch (RuntimeException | LinkageError exception) {
             plugin.getDiagnostics().errorRateLimited("vanilla-name-" + wolf.getUniqueId(),
@@ -94,6 +116,8 @@ public final class CompatibilityManager {
 
     public void cleanup(Wolf wolf) {
         if (wolf == null) return;
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        if (bridge != null) bridge.untrack(wolf);
         removeLegacyPassengerDisplays(wolf);
         wolf.getPersistentDataContainer().remove(managedKey);
         wolf.setCustomNameVisible(true);
@@ -101,12 +125,65 @@ public final class CompatibilityManager {
 
     public void shutdown() {
         started = false;
-        // Vanilla adları kurt entity'sine aittir; kapatılırken temizlenecek takip durumu yoktur.
+        closePetNametagBridge();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityTamed(EntityTameEvent event) {
+        if (!bridgeAllTamedPets || !(event.getEntity() instanceof Tameable tameable) || !tameable.isTamed()) {
+            return;
+        }
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        if (bridge != null) bridge.track(event.getEntity());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesLoaded(EntitiesLoadEvent event) {
+        if (!bridgeAllTamedPets) return;
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        if (bridge == null) return;
+        for (Entity entity : event.getEntities()) {
+            if (entity instanceof Tameable tameable && tameable.isTamed() && !isRegisteredMyDog(entity)) {
+                bridge.track(entity);
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntitiesUnloaded(EntitiesUnloadEvent event) {
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        if (bridge == null) return;
+        for (Entity entity : event.getEntities()) {
+            if (bridgeAllTamedPets || isRegisteredMyDog(entity)) bridge.untrack(entity);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityRemoved(EntityRemoveEvent event) {
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        if (bridge != null) bridge.untrack(event.getEntity());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPluginEnabled(PluginEnableEvent event) {
+        if (!isPacketEvents(event.getPlugin()) || !started) return;
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (!started) return;
+            reloadPetNametagBridge();
+            initializeLoadedNames();
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPluginDisabled(PluginDisableEvent event) {
+        if (isPacketEvents(event.getPlugin())) closePetNametagBridge();
     }
 
     private void initializeLoadedNames() {
         int loadedDogs = 0;
         int failedDogs = 0;
+        int additionalTamedPets = 0;
+        PetNametagInheritanceBridge bridge = petNametagBridge;
         for (var world : plugin.getServer().getWorlds()) {
             for (Wolf wolf : world.getEntitiesByClass(Wolf.class)) {
                 if (!MyDog.getDogManager().isDog(wolf.getUniqueId())) continue;
@@ -120,10 +197,19 @@ public final class CompatibilityManager {
                             Map.of("wolfUuid", wolf.getUniqueId(), "world", world.getKey()));
                 }
             }
+            if (bridgeAllTamedPets && bridge != null) {
+                for (Tameable tameable : world.getEntitiesByClass(Tameable.class)) {
+                    Entity entity = (Entity) tameable;
+                    if (!tameable.isTamed() || isRegisteredMyDog(entity)) continue;
+                    if (bridge.track(entity)) additionalTamedPets++;
+                }
+            }
         }
         plugin.getDiagnostics().infoRateLimited("nametag-loaded-scan", 10 * 60_000L,
                 "NAMETAG_STARTUP_SCAN", "Yüklü MyDog kurtlarının Vanilla adları yenilendi.",
                 Map.of("loadedDogs", loadedDogs, "failedDogs", failedDogs,
+                        "additionalTamedPets", additionalTamedPets,
+                        "allTamedPets", bridgeAllTamedPets,
                         "mode", plugin.nameDisplayMode.name()));
     }
 
@@ -154,6 +240,57 @@ public final class CompatibilityManager {
                 display.remove();
             }
         }
+    }
+
+    private void reloadPetNametagBridge() {
+        boolean enabled = plugin.isOwnerNametagInheritanceFixEnabled();
+        boolean allTamedPets = plugin.isOwnerNametagInheritanceAllPetsEnabled();
+        Plugin packetEvents = enabledPlugin("packetevents");
+        if (!enabled || packetEvents == null) {
+            closePetNametagBridge();
+            if (enabled) {
+                plugin.getDiagnostics().warningRateLimited("pet-nametag-filter-unavailable",
+                        10 * 60_000L, "PET_NAMETAG_FILTER_UNAVAILABLE",
+                        "PacketEvents bulunamadığı için pet isim görünürlüğü uyumluluğu etkinleştirilemedi.",
+                        Map.of("dependency", "packetevents", "allTamedPets", allTamedPets));
+            }
+            return;
+        }
+        if (petNametagBridge != null && petNametagBridge.usable()
+                && bridgeAllTamedPets == allTamedPets) {
+            return;
+        }
+        closePetNametagBridge();
+        try {
+            petNametagBridge = new PacketEventsPetNametagInheritanceBridge(plugin);
+            bridgeAllTamedPets = allTamedPets;
+            plugin.getDiagnostics().info("PET_NAMETAG_FILTER_ENABLED",
+                    "PacketEvents pet isim görünürlüğü uyumluluğu etkinleştirildi.",
+                    Map.of("allTamedPets", allTamedPets,
+                            "packetEventsVersion", packetEvents.getPluginMeta().getVersion()));
+        } catch (RuntimeException | LinkageError exception) {
+            closePetNametagBridge();
+            plugin.getDiagnostics().errorRateLimited("pet-nametag-filter-start", WARNING_INTERVAL_MILLIS,
+                    "PET_NAMETAG_FILTER_START_FAILED",
+                    "PacketEvents pet isim görünürlüğü uyumluluğu başlatılamadı.",
+                    Map.of("allTamedPets", allTamedPets,
+                            "packetEventsVersion", packetEvents.getPluginMeta().getVersion()), exception);
+        }
+    }
+
+    private void closePetNametagBridge() {
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        petNametagBridge = null;
+        bridgeAllTamedPets = false;
+        if (bridge != null) bridge.close();
+    }
+
+    private boolean isRegisteredMyDog(Entity entity) {
+        return entity instanceof Wolf && MyDog.getDogManager().isDog(entity.getUniqueId());
+    }
+
+    private boolean isPacketEvents(Plugin dependency) {
+        return dependency != null && dependency.getName().equalsIgnoreCase("packetevents");
     }
 
     private boolean hasExternalMarker(Wolf wolf) {

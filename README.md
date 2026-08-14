@@ -194,6 +194,27 @@ kurdun hitbox'ı üzerindeyken gösterir. Her iki mod da ek entity, hologram tak
 hareket paketi üretmez. Eski `AUTO`, `PACKET_EVENTS`, `DISPLAY_ENTITY`, `NameDisplayHeight` ve
 `OnlyShowNametagOnHover` ayarları ilk yüklemede yedeklenerek bu iki moddan uygun olana taşınır.
 
+TAB, UnlimitedNameTags veya benzeri bir eklenti oyuncunun Vanilla isim görünürlüğünü scoreboard
+takımıyla gizlediğinde Minecraft bu görünürlüğü evcil hayvana da aktarabilir. MyDog, PacketEvents
+sunucuda yüklüyse gerçek sahipliği değiştirmeden yalnızca istemciye giden dolu sahip UUID metadata
+alanını ayırabilir:
+
+```yaml
+Compatibility:
+  OwnerNametagInheritanceFix:
+    Enabled: true
+    # Varsayılan kapalıdır; açılırsa sahip UUID metadata alanı bulunan tüm evcil Bukkit petlerini kapsar.
+    ApplyToAllTamedPets: false
+```
+
+`ApplyToAllTamedPets: false` varsayılanında yalnızca MyDog kayıtlı köpekleri izlenir. `true` iken
+evcilleştirilmiş Bukkit canlıları da kapsanır; sahipsiz moblar veya sahip metadata alanı sunmayan özel
+plugin mobları değiştirilmez. Çözüm ek entity, NMS/Netty enjeksiyonu veya periyodik tarama oluşturmaz;
+entity yükleme/boşaltma ve evcilleştirme olaylarıyla çalışır. PacketEvents yoksa MyDog normal biçimde
+çalışmaya devam eder ve yalnızca bu uyumluluk katmanı devre dışı kalır. Yaklaşımın çıkış noktası
+[PetNameFix](https://github.com/Tanguygab/PetNameFix) projesidir; MyDog içindeki uygulama kendi yaşam
+döngüsüne ve PacketEvents API'sine göre bağımsız yazılmış, doğrudan MyDog JAR'ına derlenmiştir.
+
 Köpek kimliği alan bütün komutların ikinci argümanında sekmeye basıldığında öneriler
 `kimlik:güncel_ad` biçimindedir. Örneğin `12:Kara_Baş` çağırma, iyileştirme, durum, oturma,
 kip, adlandırma, kimlik, seviye, takas, uyutma ve özgür bırakma komutlarında doğrudan seçilebilir;
