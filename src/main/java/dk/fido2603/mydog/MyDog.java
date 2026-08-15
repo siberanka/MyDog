@@ -395,12 +395,13 @@ public class MyDog extends JavaPlugin {
                 if (soundResult.repaired()) {
                     getDiagnostics().warning("LEVEL_UP_SOUND_REPAIRED",
                             "Geçersiz veya kaldırılmış seviye atlama sesi güvenli varsayılanla değiştirildi.",
-                            Map.of("configured", soundResult.suppliedValue(), "replacement", levelUpSound));
+                            Map.of("configured", diagnosticValue(soundResult.suppliedValue()),
+                                    "replacement", levelUpSound));
                 }
                 if (nameDisplayResult.repaired()) {
                     getDiagnostics().warning("NAMETAG_MODE_REPAIRED",
                             "Geçersiz isim gösterim modu güvenli varsayılanla değiştirildi.",
-                            Map.of("configured", nameDisplayResult.suppliedValue(),
+                            Map.of("configured", diagnosticValue(nameDisplayResult.suppliedValue()),
                                     "replacement", nameDisplayMode.name()));
                 }
             } catch (java.io.IOException exception) {
@@ -466,6 +467,10 @@ public class MyDog extends JavaPlugin {
         teamProtectionManager.reload(teamProtectionSettings);
         dogManager.load();
         compatibilityManager.refreshLoadedNames();
+    }
+
+    static String diagnosticValue(Object value) {
+        return value == null ? "<eksik>" : String.valueOf(value);
     }
 
     private void loadDefaultLevels() {
