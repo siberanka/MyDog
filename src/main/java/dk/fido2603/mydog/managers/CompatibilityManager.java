@@ -16,8 +16,10 @@ import org.bukkit.event.entity.EntityTameEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.event.world.EntitiesUnloadEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
@@ -164,6 +166,19 @@ public final class CompatibilityManager implements Listener {
         if (bridge != null) bridge.untrack(event.getEntity());
     }
 
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onOwnerPetInteract(PlayerInteractEntityEvent event) {
+        Entity entity = event.getRightClicked();
+        if (!(entity instanceof Tameable tameable)) return;
+        PetNametagInheritanceBridge bridge = petNametagBridge;
+        UUID ownerId = tameable.getOwner() == null ? null : tameable.getOwner().getUniqueId();
+        if (shouldCancelDuplicateOwnerInteraction(bridge != null && bridge.isTracked(entity),
+                tameable.isTamed(), ownerId,
+                event.getPlayer().getUniqueId(), event.getHand())) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginEnabled(PluginEnableEvent event) {
         if (!isPacketEvents(event.getPlugin()) || !started) return;
@@ -291,6 +306,12 @@ public final class CompatibilityManager implements Listener {
 
     private boolean isPacketEvents(Plugin dependency) {
         return dependency != null && dependency.getName().equalsIgnoreCase("packetevents");
+    }
+
+    static boolean shouldCancelDuplicateOwnerInteraction(boolean ownerMetadataFiltered, boolean tamed,
+                                                          UUID ownerId, UUID playerId, EquipmentSlot hand) {
+        return ownerMetadataFiltered && hand == EquipmentSlot.OFF_HAND && tamed
+                && ownerId != null && ownerId.equals(playerId);
     }
 
     private boolean hasExternalMarker(Wolf wolf) {

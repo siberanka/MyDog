@@ -1,5 +1,11 @@
 # Değişiklik günlüğü
 
+## 1.7.1 - 2026-08-15
+
+- Sahip UUID metadata filtresi etkinken tek sağ tıklamanın ana ve ikinci el üzerinden iki kez işlenerek köpeği hemen eski oturma durumuna döndürmesi giderildi.
+- İkinci el tekrar koruması yalnızca aktif PacketEvents uyumluluğu kapsamındaki evcil hayvanın gerçek sahibine uygulanır; ana el, diğer oyuncular ve filtre kapalıyken Vanilla etkileşimleri değiştirilmez.
+- Önceden başka bir eklenti tarafından iptal edilmiş kurt etkileşimleri MyDog tarafından tekrar işlenmez.
+
 ## 1.7.0 - 2026-08-15
 
 - PetNameFix yaklaşımından esinlenen sahip-takımı isim görünürlüğü düzeltmesi MyDog JAR'ına, NMS/Netty enjeksiyonu olmadan PacketEvents tabanlı olarak eklendi; sunucu tarafındaki gerçek pet sahipliği değiştirilmez.

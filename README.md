@@ -214,6 +214,8 @@ entity yükleme/boşaltma ve evcilleştirme olaylarıyla çalışır. PacketEven
 çalışmaya devam eder ve yalnızca bu uyumluluk katmanı devre dışı kalır. Yaklaşımın çıkış noktası
 [PetNameFix](https://github.com/Tanguygab/PetNameFix) projesidir; MyDog içindeki uygulama kendi yaşam
 döngüsüne ve PacketEvents API'sine göre bağımsız yazılmış, doğrudan MyDog JAR'ına derlenmiştir.
+Filtre aktifken sahibin tek sağ tıklamasının iki el için yinelenmesi güvenli biçimde tek ana-el
+etkileşimine düşürülür; böylece Vanilla oturma/kalkma davranışı korunur.
 
 Köpek kimliği alan bütün komutların ikinci argümanında sekmeye basıldığında öneriler
 `kimlik:güncel_ad` biçimindedir. Örneğin `12:Kara_Baş` çağırma, iyileştirme, durum, oturma,

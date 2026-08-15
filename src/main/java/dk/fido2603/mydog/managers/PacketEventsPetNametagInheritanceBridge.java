@@ -80,6 +80,11 @@ final class PacketEventsPetNametagInheritanceBridge extends PacketListenerAbstra
     }
 
     @Override
+    public boolean isTracked(Entity entity) {
+        return entity != null && entity.getUniqueId().equals(trackedEntities.get(entity.getEntityId()));
+    }
+
+    @Override
     public void untrack(Entity entity) {
         if (entity == null) return;
         trackedEntities.remove(entity.getEntityId(), entity.getUniqueId());

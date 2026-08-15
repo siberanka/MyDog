@@ -6,6 +6,8 @@ import org.bukkit.entity.Entity;
 interface PetNametagInheritanceBridge extends AutoCloseable {
     boolean track(Entity entity);
 
+    boolean isTracked(Entity entity);
+
     void untrack(Entity entity);
 
     boolean usable();
