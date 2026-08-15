@@ -1,5 +1,14 @@
 # Değişiklik günlüğü
 
+## 1.7.2 - 2026-08-15
+
+- `/köpek çağır` sırasında asenkron chunk geleceğinin entity kayıtlarından önce tamamlanması nedeniyle kapalı chunk'lardaki köpeklerin yanlışlıkla yüklenemedi sayılması giderildi.
+- Chunk ve entity yükleme sırası artık `EntitiesLoadEvent` ile olay güdümlü olarak eşleştirilir; sürekli veya tick başına tarama yapılmaz.
+- Geçici chunk ticket'ı entity hazır olana ya da sınırlı zaman aşımına kadar korunur; başarı, hata, zaman aşımı ve eklenti kapanışında kesin olarak bırakılır.
+- Yüklenmiş görünen fakat entity kayıtları henüz tamamlanmamış kaynak chunk'lar da aynı güvenli bekleme akışından geçirilir; gerçek zaman aşımının nedeni ve chunk entity sayısı `error.log` içine yazılır.
+- Köpeğin son gerçek konumu doğal entity/chunk unload anında kaydedilir; son etkileşimden sonra başka chunk'a yürüyen köpek için eski kaynak chunk'ın açılması engellenir.
+- Eski config'ten kaldırılan isim gösterim girdilerinin onarımı sırasında eksik değer tanılama kaydına eklenirken oluşabilen açılış hatası giderildi.
+
 ## 1.7.1 - 2026-08-15
 
 - Sahip UUID metadata filtresi etkinken tek sağ tıklamanın ana ve ikinci el üzerinden iki kez işlenerek köpeği hemen eski oturma durumuna döndürmesi giderildi.

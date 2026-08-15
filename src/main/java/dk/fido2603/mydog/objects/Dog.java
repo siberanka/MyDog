@@ -345,7 +345,13 @@ public class Dog {
             return false;
         }
 
-        this.location = wolf.getLocation();
+        return saveDogLocation(wolf.getLocation());
+    }
+
+    /** Persists an event-owned location even when the entity has already left the global registry. */
+    public boolean saveDogLocation(Location currentLocation) {
+        if (currentLocation == null || currentLocation.getWorld() == null) return false;
+        this.location = currentLocation.clone();
         if (this.location.getWorld() != null) {
             MyDog.getDogManager().getDogsConfig().set(dogId.toString() + ".LastSeen.World", location.getWorld().getName());
             MyDog.getDogManager().getDogsConfig().set(dogId.toString() + ".LastSeen.WorldUUID", location.getWorld().getUID().toString());

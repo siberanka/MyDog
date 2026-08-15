@@ -32,11 +32,13 @@ public final class TeleportationManager {
     private static final int MAX_DOGS_PER_SUMMON = 512;
     private static final int MAX_CHUNK_LOADS_PER_SUMMON = 64;
     private static final long CHUNK_LOAD_TIMEOUT_TICKS = 200L;
+    private static final long ENTITY_LOAD_TIMEOUT_TICKS = 40L;
     private static final long TICKET_WATCHDOG_TICKS = 200L;
 
     private final MyDog plugin;
     private final Set<UUID> activeSummons = new HashSet<>();
     private final Map<ChunkKey, TicketState> tickets = new HashMap<>();
+    private final Map<UUID, PendingDogLoad> pendingDogLoads = new HashMap<>();
 
     public TeleportationManager(MyDog plugin) {
         this.plugin = plugin;
@@ -44,13 +46,19 @@ public final class TeleportationManager {
 
     public void teleportEntities(List<Entity> entities, Location location, String reason) {
         if ("PlayerTeleport".equals(reason)) {
-            plugin.getServer().getScheduler().runTaskLater(plugin, () -> doTeleportEntities(entities, location), 3L);
+            plugin.getServer().getScheduler().runTaskLater(plugin,
+                    () -> doTeleportEntities(entities, location, false), 3L);
         } else {
-            doTeleportEntities(entities, location);
+            doTeleportEntities(entities, location, "EntityUnload".equals(reason));
         }
     }
 
     public void doTeleportEntities(List<Entity> entities, Location requestedLocation) {
+        doTeleportEntities(entities, requestedLocation, false);
+    }
+
+    private void doTeleportEntities(List<Entity> entities, Location requestedLocation,
+                                    boolean sourceLocationAlreadySaved) {
         if (entities == null || entities.isEmpty()) return;
         TeleportPolicy policy = plugin.getTeleportPolicy();
         Map<UUID, Location> safeLocations = new HashMap<>();
@@ -64,7 +72,7 @@ public final class TeleportationManager {
             boolean dog = entity.getType() == EntityType.WOLF && MyDog.getDogManager().isDog(entity.getUniqueId());
             if (!dog && !plugin.teleportAllTameables) continue;
             if (!entity.getWorld().equals(owner.getWorld()) && !plugin.teleportOnWorldChange) continue;
-            if (dog) {
+            if (dog && !sourceLocationAlreadySaved) {
                 Dog storedDog = MyDog.getDogManager().getDog(entity.getUniqueId());
                 if (storedDog != null) storedDog.saveDogLocation();
             }
@@ -113,6 +121,16 @@ public final class TeleportationManager {
         operation.continueOnMainThread();
     }
 
+    /** Completes command-triggered source loads without polling the server entity registry. */
+    public void onEntitiesLoaded(Chunk chunk, List<Entity> entities) {
+        if (!Bukkit.isPrimaryThread() || chunk == null || entities == null || entities.isEmpty()) return;
+        for (Entity entity : entities) {
+            if (!(entity instanceof Wolf wolf)) continue;
+            PendingDogLoad pending = pendingDogLoads.get(wolf.getUniqueId());
+            if (pending != null && pending.matches(chunk)) pending.entityReady(wolf);
+        }
+    }
+
     /** Retained for internal callers that already know the entity is loaded. */
     public boolean teleportDogToOwner(Dog dog, Player owner) {
         if (dog == null || owner == null || !owner.getUniqueId().equals(dog.getOwnerId())
@@ -127,13 +145,17 @@ public final class TeleportationManager {
 
     public void shutdown() {
         if (!Bukkit.isPrimaryThread()) return;
+        for (PendingDogLoad pending : List.copyOf(pendingDogLoads.values())) pending.cancel();
+        pendingDogLoads.clear();
         for (TicketState state : List.copyOf(tickets.values())) releaseTicketState(state, true);
         tickets.clear();
         activeSummons.clear();
     }
 
     private boolean teleportLoadedDog(Dog dog, Wolf wolf, Location safeLocation) {
-        if (!wolf.isValid() || wolf.isDead() || plugin.getTeleportPolicy().blocks(wolf.getLocation())
+        if (!wolf.getUniqueId().equals(dog.getDogId()) || wolf.getOwner() == null
+                || !dog.getOwnerId().equals(wolf.getOwner().getUniqueId())
+                || !wolf.isValid() || wolf.isDead() || plugin.getTeleportPolicy().blocks(wolf.getLocation())
                 || plugin.getTeleportPolicy().blocks(safeLocation)) return false;
         if (!wolf.teleport(safeLocation)) return false;
         wolf.setSitting(false);
@@ -292,10 +314,8 @@ public final class TeleportationManager {
                 int chunkX = source.getBlockX() >> 4;
                 int chunkZ = source.getBlockZ() >> 4;
                 if (world.isChunkLoaded(chunkX, chunkZ)) {
-                    Wolf afterLookup = dog.getWolf();
-                    if (afterLookup != null && teleportLoadedDog(dog, afterLookup, safeLocation)) teleported++;
-                    else failedLoads++;
-                    continue;
+                    awaitDogInLoadedChunk(dog, world.getChunkAt(chunkX, chunkZ));
+                    return;
                 }
                 if (chunkLoads++ >= MAX_CHUNK_LOADS_PER_SUMMON) {
                     limitReached = true;
@@ -309,57 +329,36 @@ public final class TeleportationManager {
         }
 
         private void loadOneChunk(Dog dog, World world, int chunkX, int chunkZ) {
-            AtomicBoolean resolved = new AtomicBoolean();
-            BukkitTask timeout = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                if (!resolved.compareAndSet(false, true)) return;
-                failedLoads++;
-                plugin.getDiagnostics().warning("TELEPORT_CHUNK_LOAD_TIMEOUT",
-                        "Köpek çağırma için kaynak chunk zamanında yüklenmedi.",
-                        Map.of("playerUuid", owner.getUniqueId(), "wolfUuid", dog.getDogId(),
-                                "world", world.getName(), "chunkX", chunkX, "chunkZ", chunkZ));
-                continueOnMainThread();
-            }, CHUNK_LOAD_TIMEOUT_TICKS);
+            PendingDogLoad pending = registerPending(dog, world, chunkX, chunkZ, false);
+            if (pending == null) return;
+            pending.timeout = plugin.getServer().getScheduler().runTaskLater(plugin,
+                    pending::chunkLoadTimedOut, CHUNK_LOAD_TIMEOUT_TICKS);
 
             world.getChunkAtAsync(chunkX, chunkZ, false).whenComplete((chunk, failure) -> runOnMainThread(() -> {
-                if (!resolved.compareAndSet(false, true)) return;
-                timeout.cancel();
+                if (!pending.isCurrent()) return;
                 if (failure != null || chunk == null) {
-                    failedLoads++;
-                    plugin.getDiagnostics().error("TELEPORT_CHUNK_LOAD_FAILED",
-                            "Köpek çağırma için kaynak chunk yüklenemedi.",
-                            Map.of("playerUuid", owner.getUniqueId(), "wolfUuid", dog.getDogId(),
-                                    "world", world.getName(), "chunkX", chunkX, "chunkZ", chunkZ), failure);
-                    continueOnMainThread();
+                    pending.chunkLoadFailed(failure);
                     return;
                 }
-                final TicketLease lease;
-                try {
-                    lease = acquireTicket(chunk, false);
-                } catch (RuntimeException exception) {
-                    failedLoads++;
-                    plugin.getDiagnostics().error("TELEPORT_CHUNK_TRANSACTION_FAILED",
-                            "Geçici chunk ticket işlemi başlatılamadı.",
-                            Map.of("playerUuid", owner.getUniqueId(), "wolfUuid", dog.getDogId(),
-                                    "world", world.getName(), "chunkX", chunkX, "chunkZ", chunkZ), exception);
-                    continueOnMainThread();
-                    return;
-                }
-                // EntitiesLoadEvent'in tamamlanması için ticket korunarak yalnızca bir tick beklenir.
-                plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                    try (lease) {
-                        Wolf wolf = dog.getWolf();
-                        if (wolf != null && teleportLoadedDog(dog, wolf, safeLocation)) teleported++;
-                        else failedLoads++;
-                    } catch (RuntimeException exception) {
-                        failedLoads++;
-                        plugin.getDiagnostics().error("TELEPORT_CHUNK_TRANSACTION_FAILED",
-                                "Geçici chunk ticket işlemi veya köpek ışınlama başarısız oldu.",
-                                Map.of("playerUuid", owner.getUniqueId(), "wolfUuid", dog.getDogId(),
-                                        "world", world.getName(), "chunkX", chunkX, "chunkZ", chunkZ), exception);
-                    }
-                    continueOnMainThread();
-                }, 1L);
+                pending.chunkReady(chunk);
             }));
+        }
+
+        private void awaitDogInLoadedChunk(Dog dog, Chunk chunk) {
+            PendingDogLoad pending = registerPending(dog, chunk.getWorld(), chunk.getX(), chunk.getZ(), true);
+            if (pending != null) pending.chunkReady(chunk);
+        }
+
+        private PendingDogLoad registerPending(Dog dog, World world, int chunkX, int chunkZ,
+                                               boolean initiallyLoaded) {
+            PendingDogLoad pending = new PendingDogLoad(this, dog, world, chunkX, chunkZ, initiallyLoaded);
+            if (pendingDogLoads.putIfAbsent(dog.getDogId(), pending) == null) return pending;
+            failedLoads++;
+            plugin.getDiagnostics().warning("TELEPORT_ENTITY_LOAD_ALREADY_PENDING",
+                    "Köpek için zaten bekleyen bir kaynak chunk yükleme işlemi var.",
+                    pending.context());
+            continueOnMainThread();
+            return null;
         }
 
         private void finish() {
@@ -368,6 +367,176 @@ public final class TeleportationManager {
             activeSummons.remove(owner.getUniqueId());
             callback.accept(new SummonResult(teleported, blocked, failedLoads, limitReached, false, false));
         }
+    }
+
+    private final class PendingDogLoad {
+        private final SummonOperation operation;
+        private final Dog dog;
+        private final World world;
+        private final int chunkX;
+        private final int chunkZ;
+        private final boolean initiallyLoaded;
+        private final ChunkEntityLoadGate gate = new ChunkEntityLoadGate();
+        private BukkitTask timeout;
+        private BukkitTask completionTask;
+        private TicketLease lease;
+        private Chunk chunk;
+        private Wolf wolf;
+
+        private PendingDogLoad(SummonOperation operation, Dog dog, World world, int chunkX, int chunkZ,
+                               boolean initiallyLoaded) {
+            this.operation = operation;
+            this.dog = dog;
+            this.world = world;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+            this.initiallyLoaded = initiallyLoaded;
+        }
+
+        private boolean matches(Chunk loadedChunk) {
+            return world.getUID().equals(loadedChunk.getWorld().getUID())
+                    && chunkX == loadedChunk.getX() && chunkZ == loadedChunk.getZ();
+        }
+
+        private boolean isCurrent() {
+            return pendingDogLoads.get(dog.getDogId()) == this && !gate.isTerminal();
+        }
+
+        private void chunkReady(Chunk loadedChunk) {
+            if (!isCurrent() || !matches(loadedChunk)) return;
+            cancelTimeout();
+            chunk = loadedChunk;
+            try {
+                lease = acquireTicket(loadedChunk, initiallyLoaded);
+            } catch (RuntimeException exception) {
+                fail("TELEPORT_CHUNK_TRANSACTION_FAILED",
+                        "Geçici chunk ticket işlemi başlatılamadı.", exception);
+                return;
+            }
+            timeout = plugin.getServer().getScheduler().runTaskLater(plugin,
+                    this::entityLoadTimedOut, ENTITY_LOAD_TIMEOUT_TICKS);
+            if (gate.chunkReady() == ChunkEntityLoadGate.Outcome.READY) {
+                scheduleCompletion();
+                return;
+            }
+            Wolf registered = dog.getWolf();
+            if (registered == null) registered = findWolf(loadedChunk, dog.getDogId());
+            if (registered != null) entityReady(registered);
+        }
+
+        private void entityReady(Wolf loadedWolf) {
+            if (!isCurrent() || loadedWolf == null || !loadedWolf.getUniqueId().equals(dog.getDogId())) return;
+            wolf = loadedWolf;
+            if (gate.entityReady() == ChunkEntityLoadGate.Outcome.READY) scheduleCompletion();
+        }
+
+        private void scheduleCompletion() {
+            if (completionTask != null || pendingDogLoads.get(dog.getDogId()) != this) return;
+            cancelTimeout();
+            // EntitiesLoadEvent exposes entities while they are being added. Mutate the wolf next tick,
+            // after both load signals completed, instead of teleporting from inside the load event.
+            completionTask = plugin.getServer().getScheduler().runTaskLater(plugin, this::complete, 1L);
+        }
+
+        private void complete() {
+            if (pendingDogLoads.get(dog.getDogId()) != this) return;
+            completionTask = null;
+            cancelTimeout();
+            pendingDogLoads.remove(dog.getDogId(), this);
+            try {
+                Wolf resolvedWolf = wolf != null && wolf.isValid() ? wolf : dog.getWolf();
+                if (resolvedWolf != null && operation.owner.isOnline()
+                        && operation.owner.getUniqueId().equals(dog.getOwnerId())
+                        && teleportLoadedDog(dog, resolvedWolf, operation.safeLocation)) {
+                    operation.teleported++;
+                } else {
+                    operation.blocked++;
+                }
+            } catch (RuntimeException exception) {
+                operation.failedLoads++;
+                plugin.getDiagnostics().error("TELEPORT_CHUNK_TRANSACTION_FAILED",
+                        "Geçici chunk ticket işlemi veya köpek ışınlama başarısız oldu.", context(), exception);
+            } finally {
+                closeTicket();
+            }
+            operation.continueOnMainThread();
+        }
+
+        private void chunkLoadTimedOut() {
+            if (!isCurrent() || gate.timeout() != ChunkEntityLoadGate.Outcome.TIMED_OUT) return;
+            operation.failedLoads++;
+            plugin.getDiagnostics().warning("TELEPORT_CHUNK_LOAD_TIMEOUT",
+                    "Köpek çağırma için kaynak chunk zamanında yüklenmedi.", context());
+            finishFailure();
+        }
+
+        private void entityLoadTimedOut() {
+            if (!isCurrent() || gate.timeout() != ChunkEntityLoadGate.Outcome.TIMED_OUT) return;
+            operation.failedLoads++;
+            Map<String, Object> details = new HashMap<>(context());
+            details.put("entityWaitTicks", ENTITY_LOAD_TIMEOUT_TICKS);
+            details.put("chunkEntityCount", chunk == null ? -1 : chunk.getEntities().length);
+            plugin.getDiagnostics().warning("TELEPORT_ENTITY_LOAD_TIMEOUT",
+                    "Kaynak chunk yüklendi ancak köpek entity kaydına zamanında eklenmedi.", details);
+            finishFailure();
+        }
+
+        private void chunkLoadFailed(Throwable failure) {
+            fail("TELEPORT_CHUNK_LOAD_FAILED",
+                    "Köpek çağırma için kaynak chunk yüklenemedi.", failure);
+        }
+
+        private void fail(String code, String message, Throwable failure) {
+            if (!isCurrent()) return;
+            gate.cancel();
+            operation.failedLoads++;
+            plugin.getDiagnostics().error(code, message, context(), failure);
+            finishFailure();
+        }
+
+        private void finishFailure() {
+            cancelTimeout();
+            pendingDogLoads.remove(dog.getDogId(), this);
+            closeTicket();
+            operation.continueOnMainThread();
+        }
+
+        private void cancel() {
+            gate.cancel();
+            cancelTimeout();
+            if (completionTask != null) {
+                completionTask.cancel();
+                completionTask = null;
+            }
+            pendingDogLoads.remove(dog.getDogId(), this);
+            closeTicket();
+        }
+
+        private void cancelTimeout() {
+            if (timeout != null) {
+                timeout.cancel();
+                timeout = null;
+            }
+        }
+
+        private void closeTicket() {
+            if (lease != null) {
+                lease.close();
+                lease = null;
+            }
+        }
+
+        private Map<String, Object> context() {
+            return Map.of("playerUuid", operation.owner.getUniqueId(), "wolfUuid", dog.getDogId(),
+                    "world", world.getName(), "chunkX", chunkX, "chunkZ", chunkZ);
+        }
+    }
+
+    private static Wolf findWolf(Chunk chunk, UUID wolfUuid) {
+        for (Entity entity : chunk.getEntities()) {
+            if (entity instanceof Wolf found && found.getUniqueId().equals(wolfUuid)) return found;
+        }
+        return null;
     }
 
     private record ChunkKey(UUID world, int x, int z) {

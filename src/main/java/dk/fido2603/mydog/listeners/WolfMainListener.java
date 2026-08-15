@@ -495,10 +495,18 @@ public class WolfMainListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         checkForDogs(event.getEntities().toArray(Entity[]::new));
+        MyDog.getTeleportationManager().onEntitiesLoaded(event.getChunk(), event.getEntities());
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntitiesUnload(EntitiesUnloadEvent event) {
+        MyDog.getDogManager().runMutationBatch(() -> {
+            for (Entity entity : event.getEntities()) {
+                if (!(entity instanceof Wolf)) continue;
+                Dog dog = MyDog.getDogManager().getDog(entity.getUniqueId());
+                if (dog != null) dog.saveDogLocation(entity.getLocation());
+            }
+        });
         if (!plugin.automaticTeleportation) return;
         MyDog.getTeleportationManager().teleportEntities(event.getEntities(), null, "EntityUnload");
     }

@@ -137,7 +137,7 @@ Settings:
         Max: [100, 320, 100]
 ```
 
-`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog yükleme tamamlandığında kendi plugin chunk ticket'ını `finally`/watchdog korumasıyla kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
+`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Son gerçek köpek konumu entity unload anında kaydedilir. Chunk geleceği ile entity yükleme olayı birbirinden bağımsız tamamlanabildiği için MyDog iki sonucu olay güdümlü olarak eşleştirir; sürekli veya tick başına entity taraması yapmaz. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog kendi plugin chunk ticket'ını köpek hazır olana veya sınırlı zaman aşımına kadar tutar, ardından başarı/hata/kapanış yollarının tamamında kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
 
 `/köpek uyut tümü`, kimlik sırasındaki en çok 512 yüklü köpeği uyutur. Kapalı chunk'lar bu geri döndürülemez işlem için açılmaz; yüklü olmayan köpeklerin kayıtları korunur ve oyuncuya sayısı bildirilir.
 
