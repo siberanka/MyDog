@@ -9,8 +9,10 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Tameable;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Wolf;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityTameEvent;
 import org.bukkit.event.entity.EntityRemoveEvent;
@@ -22,6 +24,7 @@ import org.bukkit.event.world.EntitiesUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.EventExecutor;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -29,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Keeps MyDog ownership isolated from external mob systems and applies vanilla wolf names. */
 public final class CompatibilityManager implements Listener {
@@ -42,8 +46,10 @@ public final class CompatibilityManager implements Listener {
     private final MyDog plugin;
     private final NamespacedKey managedKey;
     private final NamespacedKey legacyNameDisplayKey;
+    private final Set<UUID> managedDogIds = ConcurrentHashMap.newKeySet();
     private boolean legacyDisplayCleanupComplete;
     private PetNametagInheritanceBridge petNametagBridge;
+    private Listener wildStackerListener;
     private boolean bridgeAllTamedPets;
     private boolean started;
 
@@ -55,6 +61,8 @@ public final class CompatibilityManager implements Listener {
 
     public void start() {
         started = true;
+        synchronizeManagedDogIds();
+        reloadWildStackerProtection();
         reloadPetNametagBridge();
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             removeLegacyNameDisplaysOnce();
@@ -64,6 +72,8 @@ public final class CompatibilityManager implements Listener {
 
     public void refreshLoadedNames() {
         if (!started) return;
+        synchronizeManagedDogIds();
+        reloadWildStackerProtection();
         reloadPetNametagBridge();
         removeLegacyNameDisplaysOnce();
         initializeLoadedNames();
@@ -78,11 +88,16 @@ public final class CompatibilityManager implements Listener {
     }
 
     public void markManaged(Wolf wolf) {
+        managedDogIds.add(wolf.getUniqueId());
         wolf.getPersistentDataContainer().set(managedKey, PersistentDataType.BYTE, (byte) 1);
     }
 
     public boolean isManaged(Wolf wolf) {
         return wolf.getPersistentDataContainer().has(managedKey, PersistentDataType.BYTE);
+    }
+
+    public void forgetManaged(UUID entityId) {
+        if (entityId != null) managedDogIds.remove(entityId);
     }
 
     public boolean applyNameDisplay(Wolf wolf, Component name, NameDisplaySettings.Mode mode) {
@@ -121,12 +136,15 @@ public final class CompatibilityManager implements Listener {
         PetNametagInheritanceBridge bridge = petNametagBridge;
         if (bridge != null) bridge.untrack(wolf);
         removeLegacyPassengerDisplays(wolf);
+        managedDogIds.remove(wolf.getUniqueId());
         wolf.getPersistentDataContainer().remove(managedKey);
         wolf.setCustomNameVisible(true);
     }
 
     public void shutdown() {
         started = false;
+        closeWildStackerProtection();
+        managedDogIds.clear();
         closePetNametagBridge();
     }
 
@@ -181,7 +199,9 @@ public final class CompatibilityManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginEnabled(PluginEnableEvent event) {
-        if (!isPacketEvents(event.getPlugin()) || !started) return;
+        if (!started) return;
+        if (isWildStacker(event.getPlugin())) reloadWildStackerProtection();
+        if (!isPacketEvents(event.getPlugin())) return;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (!started) return;
             reloadPetNametagBridge();
@@ -191,7 +211,56 @@ public final class CompatibilityManager implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPluginDisabled(PluginDisableEvent event) {
+        if (isWildStacker(event.getPlugin())) closeWildStackerProtection();
         if (isPacketEvents(event.getPlugin())) closePetNametagBridge();
+    }
+
+    private void synchronizeManagedDogIds() {
+        managedDogIds.clear();
+        for (Dog dog : MyDog.getDogManager().getDogs()) managedDogIds.add(dog.getDogId());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void reloadWildStackerProtection() {
+        closeWildStackerProtection();
+        Plugin dependency = enabledPlugin("WildStacker");
+        if (dependency == null) return;
+        try {
+            Class<?> rawEvent = Class.forName("com.bgsoftware.wildstacker.api.events.EntityStackEvent", true,
+                    dependency.getClass().getClassLoader());
+            Class<? extends Event> eventClass = (Class<? extends Event>) rawEvent.asSubclass(Event.class);
+            Listener listener = new Listener() { };
+            EventExecutor executor = (ignored, event) -> preventWildStacking(event, dependency);
+            plugin.getServer().getPluginManager().registerEvent(eventClass, listener, EventPriority.HIGHEST,
+                    executor, plugin, true);
+            wildStackerListener = listener;
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException exception) {
+            integrationFailure("WildStacker", dependency, exception);
+        }
+    }
+
+    private void closeWildStackerProtection() {
+        if (wildStackerListener != null) HandlerList.unregisterAll(wildStackerListener);
+        wildStackerListener = null;
+    }
+
+    private void preventWildStacking(Event event, Plugin dependency) {
+        try {
+            Object source = event.getClass().getMethod("getEntity").invoke(event);
+            Object target = event.getClass().getMethod("getTarget").invoke(event);
+            if (source == null || target == null) return;
+            UUID sourceId = (UUID) source.getClass().getMethod("getUniqueId").invoke(source);
+            UUID targetId = (UUID) target.getClass().getMethod("getUniqueId").invoke(target);
+            if (ManagedEntityStackPolicy.shouldCancel(managedDogIds, sourceId, targetId)) {
+                event.getClass().getMethod("setCancelled", boolean.class).invoke(event, true);
+            }
+        } catch (ReflectiveOperationException | LinkageError | ClassCastException exception) {
+            integrationFailure("WildStacker", dependency, exception);
+        }
+    }
+
+    private boolean isWildStacker(Plugin candidate) {
+        return candidate != null && candidate.getName().equalsIgnoreCase("WildStacker");
     }
 
     private void initializeLoadedNames() {

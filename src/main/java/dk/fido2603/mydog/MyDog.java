@@ -249,6 +249,7 @@ public class MyDog extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (dogManager != null) dogManager.saveLoadedDogLocations();
         pluginEnabled = false;
         if (commands != null) commands.close();
         if (teamProtectionManager != null) teamProtectionManager.shutdown();

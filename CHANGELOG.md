@@ -1,5 +1,13 @@
 # Değişiklik günlüğü
 
+## 1.7.3 - 2026-08-15
+
+- `/köpek çağır` aynı kaynak chunk'ı gösteren köpek kayıtlarını tek yükleme işlemi altında toplar; aynı bayat konum için köpek başına iki saniyelik tekrar ve gereksiz ticket döngüsü kaldırıldı.
+- Entity yükleme olayı boş listeyle gelse bile tamamlanmış kabul edilir. Chunk'ta bulunmayan UUID'ler zaman aşımı diye yanlış sınıflandırılmak yerine tek `TELEPORT_STALE_DOG_LOCATION` kaydında, sınırlı entity özetiyle raporlanır.
+- Yüklenen MyDog kurtlarının gerçek konumu olay anında ve temiz sunucu kapanışından hemen önce kaydedilir; ertelenmiş `dogs.yml` yazımı kaybolmadan en geç üç dakika içinde birleştirilerek tamamlanır.
+- WildStacker'ın iptal edilebilir `EntityStackEvent` olayı çalışma anında bağlanır; kayıtlı MyDog UUID'si kaynak veya hedef olduğunda birleşme engellenir. Entegrasyon WildStacker load/unload ve MyDog reload akışlarında güvenle yeniden kurulur.
+- Kurtla doğrudan etkileşimdeki eski konum yardımcısının yalnızca konumu okuması düzeltildi; artık event'in doğrulanmış konumunu gerçekten kaydeder.
+
 ## 1.7.2 - 2026-08-15
 
 - `/köpek çağır` sırasında asenkron chunk geleceğinin entity kayıtlarından önce tamamlanması nedeniyle kapalı chunk'lardaki köpeklerin yanlışlıkla yüklenemedi sayılması giderildi.

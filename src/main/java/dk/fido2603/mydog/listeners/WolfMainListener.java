@@ -193,7 +193,7 @@ public class WolfMainListener implements Listener {
     public void saveDogLocation(Dog dog, Wolf wolf) {
         if (dog != null && wolf != null) {
             plugin.logDebug("Saved dog location!");
-            dog.getDogLocation();
+            dog.saveDogLocation(wolf.getLocation());
         }
     }
 
@@ -466,23 +466,28 @@ public class WolfMainListener implements Listener {
 
     // package-private
     static void checkForDogs(Entity[] entities) {
-        for (Entity e : entities) {
-            if (e != null && e.getType().equals(EntityType.WOLF)) {
-                String customName = "UNKNOWN NAME";
-                Component name = e.customName();
-                if (name != null) {
-                    customName = MessageUtils.plain(name);
-                }
-                MyDog.instance().logDebug("There is a wolf in the loaded chunk! Name: " + customName);
+        MyDog.getDogManager().runMutationBatch(() -> {
+            for (Entity e : entities) {
+                if (e != null && e.getType().equals(EntityType.WOLF)) {
+                    String customName = "UNKNOWN NAME";
+                    Component name = e.customName();
+                    if (name != null) {
+                        customName = MessageUtils.plain(name);
+                    }
+                    MyDog.instance().logDebug("There is a wolf in the loaded chunk! Name: " + customName);
 
-                Wolf dog = (Wolf) e;
-                if (MyDog.getDogManager().isDog(dog.getUniqueId())) {
-                    MyDog.instance().logDebug("Updated loaded wolf with health and damage!");
-                    Dog storedDog = MyDog.getDogManager().getDog(dog.getUniqueId());
-                    if (storedDog != null) storedDog.updateWolf();
+                    Wolf dog = (Wolf) e;
+                    if (MyDog.getDogManager().isDog(dog.getUniqueId())) {
+                        MyDog.instance().logDebug("Updated loaded wolf with health and damage!");
+                        Dog storedDog = MyDog.getDogManager().getDog(dog.getUniqueId());
+                        if (storedDog != null) {
+                            storedDog.saveDogLocation(dog.getLocation());
+                            storedDog.updateWolf();
+                        }
+                    }
                 }
             }
-        }
+        });
     }
 
 

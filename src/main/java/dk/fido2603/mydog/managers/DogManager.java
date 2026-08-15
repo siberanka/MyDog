@@ -17,6 +17,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
+import org.bukkit.scheduler.BukkitTask;
 
 import dk.fido2603.mydog.objects.Dog;
 
@@ -26,6 +27,7 @@ public class DogManager {
     private File dogsConfigFile = null;
     private final Random random = new Random();
     private long lastSaveTime = 0L;
+    private BukkitTask deferredSave;
     private int mutationBatchDepth;
     private boolean batchedSaveRequested;
 
@@ -51,6 +53,10 @@ public class DogManager {
     }
 
     public void save() {
+        if (deferredSave != null) {
+            deferredSave.cancel();
+            deferredSave = null;
+        }
         this.lastSaveTime = System.currentTimeMillis();
         if ((this.dogsConfig == null) || (this.dogsConfigFile == null)) {
             return;
@@ -93,7 +99,15 @@ public class DogManager {
             return;
         }
 
-        if (System.currentTimeMillis() - this.lastSaveTime < 180000L) {
+        long elapsed = System.currentTimeMillis() - this.lastSaveTime;
+        if (elapsed < 180000L) {
+            if (deferredSave == null && plugin.isEnabled()) {
+                long delayTicks = Math.max(1L, (180000L - elapsed + 49L) / 50L);
+                deferredSave = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    deferredSave = null;
+                    save();
+                }, delayTicks);
+            }
             return;
         }
 
@@ -115,6 +129,19 @@ public class DogManager {
         }
     }
 
+    /** Captures authoritative loaded positions before shutdown so LastSeen never lags behind a clean restart. */
+    public void saveLoadedDogLocations() {
+        if (dogsConfig == null) return;
+        runMutationBatch(() -> {
+            for (var world : plugin.getServer().getWorlds()) {
+                for (Wolf wolf : world.getEntitiesByClass(Wolf.class)) {
+                    Dog dog = getDog(wolf.getUniqueId());
+                    if (dog != null) dog.saveDogLocation(wolf.getLocation());
+                }
+            }
+        });
+    }
+
     public FileConfiguration getDogsConfig() {
         return dogsConfig;
     }
@@ -131,6 +158,7 @@ public class DogManager {
         if (dogId != null && dogsConfig.contains(dogId.toString())) {
             var entity = plugin.getServer().getEntity(dogId);
             if (entity instanceof Wolf wolf) MyDog.getCompatibilityManager().cleanup(wolf);
+            else MyDog.getCompatibilityManager().forgetManaged(dogId);
             dogsConfig.set(dogId.toString(), null);
             dogTrades.entrySet().removeIf(entry -> dogId.equals(entry.getValue().dogId()));
             if (saveImmediately) save();

@@ -137,7 +137,7 @@ Settings:
         Max: [100, 320, 100]
 ```
 
-`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Son gerçek köpek konumu entity unload anında kaydedilir. Chunk geleceği ile entity yükleme olayı birbirinden bağımsız tamamlanabildiği için MyDog iki sonucu olay güdümlü olarak eşleştirir; sürekli veya tick başına entity taraması yapmaz. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog kendi plugin chunk ticket'ını köpek hazır olana veya sınırlı zaman aşımına kadar tutar, ardından başarı/hata/kapanış yollarının tamamında kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
+`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Aynı kaynak chunk'ı gösteren kayıtlar tek yükleme ve tek ticket altında işlenir. Son gerçek köpek konumu entity load/unload olaylarında ve temiz sunucu kapanışından önce kaydedilir. Chunk geleceği ile entity yükleme olayı birbirinden bağımsız tamamlanabildiği için MyDog iki sonucu olay güdümlü olarak eşleştirir; sürekli veya tick başına entity taraması yapmaz. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog kendi plugin chunk ticket'ını köpekler hazır olana veya sınırlı zaman aşımına kadar tutar, ardından başarı/hata/kapanış yollarının tamamında kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
 
 `/köpek uyut tümü`, kimlik sırasındaki en çok 512 yüklü köpeği uyutur. Kapalı chunk'lar bu geri döndürülemez işlem için açılmaz; yüklü olmayan köpeklerin kayıtları korunur ve oyuncuya sayısı bildirilir.
 
@@ -145,7 +145,7 @@ Settings:
 
 ## Diğer mob ve model eklentileri
 
-MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kayıt sırasında MythicMobs etkin mobları, MCPets'in `AlmPet` işaretli petleri, Citizens/NPC işaretleri ve WildStacker'da birden fazla varlık içeren yığınlar reddedilir. Bu denetimler isteğe bağlı eklentilere sabit bağımlılık eklemeden, çalışma anındaki resmi API/işaretler üzerinden yapılır.
+MyDog yalnızca kendi UUID kaydıyla işaretlediği kurtları yönetir. Yeni kayıt sırasında MythicMobs etkin mobları, MCPets'in `AlmPet` işaretli petleri, Citizens/NPC işaretleri ve WildStacker'da birden fazla varlık içeren yığınlar reddedilir. WildStacker yüklüyse kayıtlı MyDog UUID'sinin kaynak veya hedef olduğu sonraki entity birleşmeleri de resmi, iptal edilebilir stack olayı üzerinden engellenir. Bağlantı WildStacker load/unload ve MyDog reload sırasında yenilenir; periyodik tarama yapılmaz. Bu denetimler isteğe bağlı eklentilere sabit bağımlılık eklemeden, çalışma anındaki resmi API/işaretler üzerinden yapılır.
 
 ModelEngine veya BetterModel bir MyDog kurduna model bağladıysa MyDog yalnızca taban kurdun gerçek Vanilla adını günceller; ayrı hologram veya sahte paket entity'si oluşturmaz. Model eklentisi taban entity adını istemcide gizliyorsa görünürlük o model eklentisinin davranışına bağlıdır. Bilinmeyen bir eklentinin özel varlık işareti kamuya açık değilse otomatik algılama garanti edilemez; böyle bir uyumsuzlukta o eklentinin API/işaret bilgisiyle yeni bir algılayıcı eklenmelidir.
 
