@@ -17,6 +17,7 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
+import org.bukkit.World;
 import org.bukkit.scheduler.BukkitTask;
 
 import dk.fido2603.mydog.objects.Dog;
@@ -304,6 +305,49 @@ public class DogManager {
         }
 
         return dogs;
+    }
+
+    /** Main-thread snapshot used by the read-only recovery worker; no Bukkit object crosses threads. */
+    public Map<UUID, UUID> registeredDogOwnersSnapshot() {
+        if (!Bukkit.isPrimaryThread() || dogsConfig == null) return Map.of();
+        Map<UUID, UUID> owners = new LinkedHashMap<>();
+        for (String key : dogsConfig.getKeys(false)) {
+            try {
+                UUID dogId = UUID.fromString(key);
+                UUID ownerId = getDogOwnerId(dogId);
+                if (ownerId != null) owners.put(dogId, ownerId);
+            } catch (IllegalArgumentException ignored) {
+                // Invalid records are already diagnosed by normal dogs.yml access paths.
+            }
+        }
+        return Map.copyOf(owners);
+    }
+
+    /**
+     * Refreshes chunk-accurate LastSeen data discovered from entity-region files.
+     * Precise coordinates replace these chunk centres once the verified entity is loaded.
+     */
+    public int refreshRecoveredLocations(Map<UUID, EntityRegionRecoveryService.EntityLocation> recovered) {
+        if (!Bukkit.isPrimaryThread() || dogsConfig == null || recovered == null || recovered.isEmpty()) return 0;
+        int[] changed = {0};
+        runMutationBatch(() -> {
+            for (Map.Entry<UUID, EntityRegionRecoveryService.EntityLocation> entry : recovered.entrySet()) {
+                UUID dogId = entry.getKey();
+                EntityRegionRecoveryService.EntityLocation location = entry.getValue();
+                if (!isDog(dogId) || location == null) continue;
+                World world = plugin.getServer().getWorld(location.worldId());
+                if (world == null || plugin.getTeleportPolicy().blocksWorld(world.getName())) continue;
+                String base = dogId + ".LastSeen.";
+                dogsConfig.set(base + "World", world.getName());
+                dogsConfig.set(base + "WorldUUID", world.getUID().toString());
+                dogsConfig.set(base + "X", ((long) location.chunkX() << 4) + 8.0D);
+                if (!dogsConfig.contains(base + "Y")) dogsConfig.set(base + "Y", (double) world.getMinHeight());
+                dogsConfig.set(base + "Z", ((long) location.chunkZ() << 4) + 8.0D);
+                changed[0]++;
+            }
+            if (changed[0] > 0) saveTimed();
+        });
+        return changed[0];
     }
 
     public List<Dog> getDogs(UUID ownerId) {

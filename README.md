@@ -130,6 +130,11 @@ Engelli dünyalar ve eklenti bağımlılığı gerektirmeyen küboid bölgeler `
 Settings:
   Teleportation:
     BlockedWorlds: [world_nether]
+    RecoveryIO:
+      # Daha düşük değer daha hafif, fakat büyük dünyalarda daha yavaştır (0.25-64 MiB/s).
+      MebibytesPerSecond: 2.0
+      # Yalnızca arka plan tarama işçisi bekler; sunucu thread'i bekletilmez (0-1000 ms).
+      PauseMillisBetweenRegions: 25
     BlockedRegions:
       spawn:
         World: world
@@ -137,7 +142,11 @@ Settings:
         Max: [100, 320, 100]
 ```
 
-`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Aynı kaynak chunk'ı gösteren kayıtlar tek yükleme ve tek ticket altında işlenir. Son gerçek köpek konumu entity load/unload olaylarında ve temiz sunucu kapanışından önce kaydedilir. Chunk geleceği ile entity yükleme olayı birbirinden bağımsız tamamlanabildiği için MyDog iki sonucu olay güdümlü olarak eşleştirir; sürekli veya tick başına entity taraması yapmaz. Aynı anda bir oyuncu için yalnızca bir çağrı çalışır; çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog kendi plugin chunk ticket'ını köpekler hazır olana veya sınırlı zaman aşımına kadar tutar, ardından başarı/hata/kapanış yollarının tamamında kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
+`/köpek çağır`, yalnızca çağrı anında ihtiyaç duyulan kapalı kaynak chunk'ları Paper'ın eşzamansız API'siyle, üretim yapmadan ve sırayla yükler. Aynı kaynak chunk'ı gösteren kayıtlar tek yükleme ve tek ticket altında işlenir. Son gerçek köpek konumu entity load/unload olaylarında ve temiz sunucu kapanışından önce kaydedilir. Chunk geleceği ile entity yükleme olayı birbirinden bağımsız tamamlanabildiği için MyDog iki sonucu olay güdümlü olarak eşleştirir; sürekli veya tick başına entity taraması yapmaz. Aynı anda bir oyuncu için yalnızca bir kaynak arama operasyonu çalışır; arama sürerken komut tekrarlandığında yüklü ve hazır köpekler güncel oyuncu konumuna yeniden çağrılır, mevcut arama durmaz veya ikinci kez başlamaz. İşlenmekte olan chunk'taki UUID'ler ikinci callback tarafından atlanır. Çağrı başına en çok 64 kapalı chunk ve 512 köpek işlenir. MyDog kendi plugin chunk ticket'ını köpekler hazır olana veya sınırlı zaman aşımına kadar tutar, ardından başarı/hata/kapanış yollarının tamamında kaldırır ve önceden kapalı chunk için unload ister. Başka oyuncu veya eklentilerin meşru ticket'ları zorla kaldırılmaz.
+
+Canlı UUID indeksinde bulunamayan bir köpek için MyDog önce `dogs.yml` içindeki kaynak chunk'ı açıp gerçek UUID'yi doğrular. Kayıt bayatsa sunucu başına tek paylaşılan tarama başlar: son görülen dünyalar öncelikli olmak üzere `BlockedWorlds` dışındaki dünyaların, dünya sınırıyla kesişen mevcut `entities` region dosyaları salt okunur taranır. Sabit dünya, region, chunk, toplam bayt veya süre sınırı yoktur; bunun yerine tek düşük öncelikli daemon işçi, bir işlik kuyruk, yapılandırılabilir MiB/s oranı ve region arası bekleme kullanılır. Bu nedenle kapsam dünya büyüklüğüyle ölçeklenir, ana sunucu thread'i disk/NBT işi yapmaz ve eşzamanlı oyuncular ikinci bir tarama başlatmaz.
+
+Tek geçişte `dogs.yml` içindeki bütün kayıtlı UUID + sahip UUID çiftleri aranır. Bulunan kayıtlar küçük gruplar hâlinde ana thread'e aktarılıp chunk-merkezli `LastSeen` verisi tazelenir; gerçek entity açıldığında kesin koordinat yazılır. Böylece başka bir oyuncunun sonraki çağrısı doğrudan tazelenmiş chunk'ı dener. Rastgele evcil kurtlar, MythicMobs/MCPets varlıkları veya yalnızca UUID'si benzeyen iç içe NBT alanları içe aktarılmaz. Bulunan köpek tam taramanın bitmesi beklenmeden yüklenir ve çağrılır. Bozuk veya aşırı büyük tekil NBT payloadları fail-closed reddedilir; region dosyaları hiçbir zaman yazılmaz. Kapanışta işçi kesme sinyaliyle durur ve açık dosya tanımlayıcıları `try-with-resources` ile kapanır. Ani güç kaybında dünya dosyasına yazılmadığından bozulma oluşmaz; henüz atomik `dogs.yml` kaydına ulaşmamış tarama ilerlemesi bir sonraki istekte güvenle yeniden aranır.
 
 `/köpek uyut tümü`, kimlik sırasındaki en çok 512 yüklü köpeği uyutur. Kapalı chunk'lar bu geri döndürülemez işlem için açılmaz; yüklü olmayan köpeklerin kayıtları korunur ve oyuncuya sayısı bildirilir.
 

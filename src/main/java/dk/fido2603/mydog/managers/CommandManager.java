@@ -478,15 +478,21 @@ public final class CommandManager {
             }
             if (result.noSafeLocation()) {
                 reply(player, "command.comehere-blocked-destination");
+                if (result.searchContinues()) reply(player, "command.comehere-running");
                 return;
             }
-            if (result.teleported() == 0) reply(player, "command.comehere-none");
-            else reply(player, "command.comehere-success", "count", result.teleported());
+            if (result.teleported() == 0) {
+                if (!result.searchContinues()) reply(player, "command.comehere-none");
+            } else {
+                int alreadyLoaded = result.teleported() - result.recoveredTeleported();
+                if (alreadyLoaded > 0) reply(player, "command.comehere-success", "count", alreadyLoaded);
+            }
             if (result.blocked() > 0) reply(player, "command.comehere-blocked", "count", result.blocked());
             if (result.failedLoads() > 0) {
                 reply(player, "command.comehere-load-failed", "count", result.failedLoads());
             }
             if (result.limitReached()) reply(player, "command.comehere-limit");
+            if (result.searchContinues()) reply(player, "command.comehere-running");
         });
     }
 

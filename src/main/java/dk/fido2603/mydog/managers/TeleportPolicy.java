@@ -106,6 +106,11 @@ public final class TeleportPolicy {
         return blocks(location.getWorld().getName(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
+    /** World-only prefilter for recovery before an entity's exact coordinates are known. */
+    public boolean blocksWorld(String world) {
+        return world == null || normalizedWorlds.contains(world.toLowerCase(Locale.ROOT));
+    }
+
     boolean blocks(String world, int x, int y, int z) {
         if (world == null) return true;
         String normalized = world.toLowerCase(Locale.ROOT);

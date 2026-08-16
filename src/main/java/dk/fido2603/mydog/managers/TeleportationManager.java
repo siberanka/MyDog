@@ -38,9 +38,10 @@ public final class TeleportationManager {
     private static final long TICKET_WATCHDOG_TICKS = 200L;
 
     private final MyDog plugin;
-    private final Set<UUID> activeSummons = new HashSet<>();
+    private final ActiveOperationRegistry<SummonOperation> activeSummons = new ActiveOperationRegistry<>();
     private final Map<ChunkKey, TicketState> tickets = new HashMap<>();
     private final Map<ChunkKey, Set<PendingChunkLoad>> pendingChunkLoads = new HashMap<>();
+    private final EntityRegionRecoveryService entityRecovery = new EntityRegionRecoveryService();
 
     public TeleportationManager(MyDog plugin) {
         this.plugin = plugin;
@@ -101,25 +102,31 @@ public final class TeleportationManager {
 
     public void summonDogs(Player owner, List<Dog> requestedDogs, Consumer<SummonResult> callback) {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Köpek çağırma ana thread'de başlatılmalıdır");
-        if (owner == null || callback == null || !owner.isOnline() || !owner.hasPermission("mydog.teleport")) {
+        if (callback == null) throw new IllegalArgumentException("callback null olamaz");
+        if (owner == null || !owner.isOnline() || !owner.hasPermission("mydog.teleport")) {
             callback.accept(SummonResult.empty());
             return;
         }
-        if (!activeSummons.add(owner.getUniqueId())) {
-            callback.accept(SummonResult.alreadyRunningResult());
+        SummonOperation active = activeSummons.get(owner.getUniqueId());
+        if (active != null) {
+            active.summonReadyDogsAgain(owner, requestedDogs, callback);
             return;
         }
 
-        Location safeLocation = plugin.getTeleportPolicy().blocks(owner.getLocation())
-                ? null : findSafeLocation(owner.getLocation());
-        if (safeLocation == null || plugin.getTeleportPolicy().blocks(safeLocation)) {
-            activeSummons.remove(owner.getUniqueId());
+        Location safeLocation = currentSafeLocation(owner);
+        if (safeLocation == null) {
             callback.accept(SummonResult.noSafeLocationResult());
             return;
         }
         List<Dog> dogs = requestedDogs == null ? List.of()
                 : List.copyOf(requestedDogs.subList(0, Math.min(requestedDogs.size(), MAX_DOGS_PER_SUMMON + 1)));
         SummonOperation operation = new SummonOperation(owner, dogs, safeLocation, callback);
+        if (!activeSummons.start(owner.getUniqueId(), operation)) {
+            SummonOperation current = activeSummons.get(owner.getUniqueId());
+            if (current != null) current.summonReadyDogsAgain(owner, requestedDogs, callback);
+            else callback.accept(SummonResult.alreadyRunningResult());
+            return;
+        }
         operation.continueOnMainThread();
     }
 
@@ -146,6 +153,7 @@ public final class TeleportationManager {
 
     public void shutdown() {
         if (!Bukkit.isPrimaryThread()) return;
+        entityRecovery.close();
         Set<PendingChunkLoad> pending = new HashSet<>();
         for (Set<PendingChunkLoad> loads : pendingChunkLoads.values()) pending.addAll(loads);
         for (PendingChunkLoad load : pending) load.cancel();
@@ -165,6 +173,14 @@ public final class TeleportationManager {
         dog.saveDogLocation();
         dog.updateWolf();
         return true;
+    }
+
+    private Location currentSafeLocation(Player owner) {
+        if (owner == null || !owner.isOnline()) return null;
+        Location current = owner.getLocation();
+        if (plugin.getTeleportPolicy().blocks(current)) return null;
+        Location safe = findSafeLocation(current);
+        return safe != null && !plugin.getTeleportPolicy().blocks(safe) ? safe : null;
     }
 
     private boolean teleportLoadedEntity(Entity entity, Sittable sittable, boolean dog, Location safeLocation) {
@@ -230,6 +246,37 @@ public final class TeleportationManager {
         else plugin.getServer().getScheduler().runTask(plugin, action);
     }
 
+    private void persistRecoveredLocations(Map<UUID, EntityRegionRecoveryService.EntityLocation> found) {
+        runOnMainThread(() -> {
+            int refreshed = plugin.getDogManager().refreshRecoveredLocations(found);
+            if (refreshed > 0) {
+                plugin.getDiagnostics().infoRateLimited("entity-recovery-location-refresh", 30_000L,
+                        "DOG_STORAGE_LOCATIONS_RECOVERED",
+                        "Entity-region taramasında bulunan kayıtlı köpek konumları dogs.yml içinde tazelendi.",
+                        Map.of("refreshedDogs", refreshed, "batchDogs", found.size()));
+            }
+        });
+    }
+
+    private static int[] regionBorder(World world) {
+        org.bukkit.WorldBorder border = world.getWorldBorder();
+        double half = border.getSize() / 2.0D;
+        Location center = border.getCenter();
+        int minimumChunkX = blockToChunk(center.getX() - half);
+        int maximumChunkX = blockToChunk(center.getX() + half);
+        int minimumChunkZ = blockToChunk(center.getZ() - half);
+        int maximumChunkZ = blockToChunk(center.getZ() + half);
+        return new int[]{Math.floorDiv(minimumChunkX, 32), Math.floorDiv(maximumChunkX, 32),
+                Math.floorDiv(minimumChunkZ, 32), Math.floorDiv(maximumChunkZ, 32)};
+    }
+
+    private static int blockToChunk(double coordinate) {
+        double chunk = Math.floor(coordinate / 16.0D);
+        if (chunk <= Integer.MIN_VALUE) return Integer.MIN_VALUE;
+        if (chunk >= Integer.MAX_VALUE) return Integer.MAX_VALUE;
+        return (int) chunk;
+    }
+
     private Location findSafeLocation(Location origin) {
         World world = origin.getWorld();
         if (world == null) return null;
@@ -270,15 +317,25 @@ public final class TeleportationManager {
         private final List<Dog> dogs;
         private final Location safeLocation;
         private final Consumer<SummonResult> callback;
-        private List<SourceGroup> sourceGroups = List.of();
+        private final Map<UUID, Location> lastSeenLocations = new HashMap<>();
+        private final List<SourceGroup> sourceGroups = new ArrayList<>();
+        private final Map<UUID, Dog> unresolvedDogs = new LinkedHashMap<>();
+        private final Set<UUID> recoveredDogs = new HashSet<>();
+        private final Set<UUID> busyDogs = new HashSet<>();
         private int groupIndex;
         private int teleported;
+        private int recoveredTeleported;
         private int blocked;
         private int failedLoads;
         private int chunkLoads;
         private boolean limitReached;
+        private boolean recoveryStarted;
+        private boolean exhaustiveSearchStarted;
+        private boolean recoveryComplete;
+        private boolean chunkInFlight;
         private boolean prepared;
         private boolean completed;
+        private EntityRegionRecoveryService.Subscription recoverySubscription;
 
         private SummonOperation(Player owner, List<Dog> dogs, Location safeLocation, Consumer<SummonResult> callback) {
             this.owner = owner;
@@ -287,17 +344,73 @@ public final class TeleportationManager {
             this.callback = callback;
         }
 
+        private void summonReadyDogsAgain(Player requester, List<Dog> requestedDogs,
+                                          Consumer<SummonResult> repeatCallback) {
+            if (completed || requester == null
+                    || !requester.isOnline() || !requester.getUniqueId().equals(owner.getUniqueId())
+                    || !requester.hasPermission("mydog.teleport")) {
+                repeatCallback.accept(SummonResult.repeatResult(0, 0, false, false, !completed));
+                return;
+            }
+            Location destination = currentSafeLocation(requester);
+            if (destination == null) {
+                repeatCallback.accept(SummonResult.repeatResult(0, 0, false, true, true));
+                return;
+            }
+
+            int repeatedTeleports = 0;
+            int repeatedBlocked = 0;
+            boolean repeatedLimitReached = false;
+            int examined = 0;
+            Set<UUID> seen = new HashSet<>();
+            List<Dog> candidates = requestedDogs == null ? List.of() : requestedDogs;
+            for (Dog dog : candidates) {
+                if (examined++ >= MAX_DOGS_PER_SUMMON) {
+                    repeatedLimitReached = true;
+                    break;
+                }
+                if (dog == null || !seen.add(dog.getDogId())
+                        || !requester.getUniqueId().equals(dog.getOwnerId())) {
+                    repeatedBlocked++;
+                    continue;
+                }
+                // The original operation owns queued/chunk-loading dogs. Reusing one here could
+                // teleport and count the same entity twice when that callback completes.
+                if (busyDogs.contains(dog.getDogId())) continue;
+                Wolf loaded = dog.getWolf();
+                if (loaded == null) continue;
+                if (teleportLoadedDog(dog, loaded, destination)) {
+                    unresolvedDogs.remove(dog.getDogId());
+                    repeatedTeleports++;
+                } else {
+                    repeatedBlocked++;
+                }
+            }
+            boolean continues = hasPendingWork();
+            repeatCallback.accept(SummonResult.repeatResult(
+                    repeatedTeleports, repeatedBlocked, repeatedLimitReached, false, continues));
+            if (!continues) continueOnMainThread();
+        }
+
+        private boolean hasPendingWork() {
+            return !completed && (chunkInFlight || !unresolvedDogs.isEmpty() || groupIndex < sourceGroups.size());
+        }
+
         private void continueOnMainThread() {
             if (completed) return;
             if (!plugin.isEnabled() || !owner.isOnline()) {
                 finish();
                 return;
             }
-            if (!prepared) prepareSourceGroups();
-            if (completed) return;
+            if (!prepared) {
+                if (!recoveryStarted) beginRecovery();
+                return;
+            }
+            if (completed || chunkInFlight) return;
             while (groupIndex < sourceGroups.size()) {
                 SourceGroup group = sourceGroups.get(groupIndex++);
                 if (group.world.isChunkLoaded(group.chunkX, group.chunkZ)) {
+                    chunkInFlight = true;
                     awaitDogsInLoadedChunk(group, group.world.getChunkAt(group.chunkX, group.chunkZ));
                     return;
                 }
@@ -306,15 +419,24 @@ public final class TeleportationManager {
                     finish();
                     return;
                 }
+                chunkInFlight = true;
                 loadOneChunk(group);
                 return;
             }
-            finish();
+            if (!exhaustiveSearchStarted) {
+                if (unresolvedDogs.isEmpty()) {
+                    recoveryComplete = true;
+                    finish();
+                } else {
+                    beginExhaustiveSearch();
+                }
+                return;
+            }
+            if (unresolvedDogs.isEmpty() || recoveryComplete) finish();
         }
 
-        private void prepareSourceGroups() {
-            prepared = true;
-            Map<ChunkKey, SourceGroup> grouped = new LinkedHashMap<>();
+        private void beginRecovery() {
+            recoveryStarted = true;
             int examined = 0;
             for (Dog dog : dogs) {
                 if (examined++ >= MAX_DOGS_PER_SUMMON) {
@@ -332,17 +454,157 @@ public final class TeleportationManager {
                     continue;
                 }
                 Location source = dog.getDogLocation();
-                if (source == null || source.getWorld() == null || plugin.getTeleportPolicy().blocks(source)) {
+                if (source != null) lastSeenLocations.put(dog.getDogId(), source.clone());
+                unresolvedDogs.put(dog.getDogId(), dog);
+            }
+            if (unresolvedDogs.isEmpty()) {
+                recoveryComplete = true;
+                prepared = true;
+                continueOnMainThread();
+                return;
+            }
+
+            Map<ChunkKey, SourceGroup> savedGroups = new LinkedHashMap<>();
+            for (Dog dog : unresolvedDogs.values()) {
+                Location source = lastSeenLocations.get(dog.getDogId());
+                if (source == null || source.getWorld() == null || plugin.getTeleportPolicy().blocks(source)) continue;
+                int chunkX = source.getBlockX() >> 4;
+                int chunkZ = source.getBlockZ() >> 4;
+                ChunkKey key = new ChunkKey(source.getWorld().getUID(), chunkX, chunkZ);
+                SourceGroup group = savedGroups.computeIfAbsent(key,
+                        ignored -> new SourceGroup(source.getWorld(), chunkX, chunkZ, false));
+                group.dogs.add(dog);
+            }
+            sourceGroups.addAll(savedGroups.values());
+            for (SourceGroup group : savedGroups.values()) {
+                for (Dog dog : group.dogs) busyDogs.add(dog.getDogId());
+            }
+            prepared = true;
+            continueOnMainThread();
+        }
+
+        private void beginExhaustiveSearch() {
+            exhaustiveSearchStarted = true;
+            Map<UUID, UUID> registeredOwners = plugin.getDogManager().registeredDogOwnersSnapshot();
+            List<Dog> allDogs = plugin.getDogManager().getDogs();
+            List<EntityRegionRecoveryService.WorldSource> worlds = recoveryWorlds(allDogs);
+            MyDog.getLanguageManager().send(owner, "command.comehere-search-started",
+                    "count", unresolvedDogs.size());
+            recoverySubscription = entityRecovery.search(registeredOwners, Set.copyOf(unresolvedDogs.keySet()), worlds,
+                    plugin.getEntityRecoverySettings(), TeleportationManager.this::persistRecoveredLocations,
+                    new EntityRegionRecoveryService.Listener() {
+                        @Override
+                        public void onFound(Map<UUID, EntityRegionRecoveryService.EntityLocation> found) {
+                            runOnMainThread(() -> acceptRecovered(found));
+                        }
+
+                        @Override
+                        public void onComplete(EntityRegionRecoveryService.Result result) {
+                            runOnMainThread(() -> completeRecovery(result));
+                        }
+                    });
+        }
+
+        private List<EntityRegionRecoveryService.WorldSource> recoveryWorlds(List<Dog> allDogs) {
+            Map<UUID, World> orderedWorlds = new LinkedHashMap<>();
+            for (Dog dog : unresolvedDogs.values()) {
+                Location location = lastSeenLocations.get(dog.getDogId());
+                if (location == null || location.getWorld() == null) continue;
+                World world = location.getWorld();
+                if (!plugin.getTeleportPolicy().blocksWorld(world.getName())) orderedWorlds.putIfAbsent(world.getUID(), world);
+            }
+            for (World world : plugin.getServer().getWorlds()) {
+                if (!plugin.getTeleportPolicy().blocksWorld(world.getName())) orderedWorlds.putIfAbsent(world.getUID(), world);
+            }
+
+            Map<UUID, Location> allLastSeen = new LinkedHashMap<>(lastSeenLocations);
+            for (Dog dog : allDogs) {
+                if (dog == null || allLastSeen.containsKey(dog.getDogId())) continue;
+                Location location = dog.getDogLocation();
+                if (location != null && location.getWorld() != null) allLastSeen.put(dog.getDogId(), location.clone());
+            }
+
+            List<EntityRegionRecoveryService.WorldSource> sources = new ArrayList<>();
+            for (World world : orderedWorlds.values()) {
+                Set<EntityRegionRecoveryService.RegionCoordinate> preferred = new HashSet<>();
+                for (Location location : allLastSeen.values()) {
+                    if (location.getWorld() == null || !world.getUID().equals(location.getWorld().getUID())) continue;
+                    preferred.add(new EntityRegionRecoveryService.RegionCoordinate(
+                            (location.getBlockX() >> 4) >> 5, (location.getBlockZ() >> 4) >> 5));
+                }
+                int[] border = regionBorder(world);
+                sources.add(new EntityRegionRecoveryService.WorldSource(world.getUID(), world.getName(),
+                        world.getWorldFolder().toPath().toAbsolutePath().normalize().resolve("entities"), preferred,
+                        border[0], border[1], border[2], border[3]));
+            }
+            return List.copyOf(sources);
+        }
+
+        private void acceptRecovered(Map<UUID, EntityRegionRecoveryService.EntityLocation> found) {
+            if (completed || found == null || found.isEmpty()) return;
+            Map<ChunkKey, SourceGroup> grouped = new LinkedHashMap<>();
+            for (Map.Entry<UUID, EntityRegionRecoveryService.EntityLocation> entry : found.entrySet()) {
+                Dog dog = unresolvedDogs.remove(entry.getKey());
+                if (dog == null) continue;
+                EntityRegionRecoveryService.EntityLocation recovered = entry.getValue();
+                World world = recovered == null ? null : plugin.getServer().getWorld(recovered.worldId());
+                if (world == null || plugin.getTeleportPolicy().blocksWorld(world.getName())) {
                     blocked++;
                     continue;
                 }
-                World world = source.getWorld();
-                int chunkX = source.getBlockX() >> 4;
-                int chunkZ = source.getBlockZ() >> 4;
-                ChunkKey key = new ChunkKey(world.getUID(), chunkX, chunkZ);
-                grouped.computeIfAbsent(key, ignored -> new SourceGroup(world, chunkX, chunkZ)).dogs.add(dog);
+                ChunkKey key = new ChunkKey(world.getUID(), recovered.chunkX(), recovered.chunkZ());
+                SourceGroup group = grouped.get(key);
+                if (group == null) {
+                    group = new SourceGroup(world, recovered.chunkX(), recovered.chunkZ(), true);
+                    grouped.put(key, group);
+                }
+                group.dogs.add(dog);
+                recoveredDogs.add(dog.getDogId());
+                busyDogs.add(dog.getDogId());
             }
-            sourceGroups = List.copyOf(grouped.values());
+            sourceGroups.addAll(grouped.values());
+            continueOnMainThread();
+        }
+
+        private void completeRecovery(EntityRegionRecoveryService.Result result) {
+            if (completed) return;
+            recoveryComplete = true;
+            logRecovery(result, unresolvedDogs.size() + recoveredDogs.size());
+            continueOnMainThread();
+        }
+
+        private void logRecovery(EntityRegionRecoveryService.Result result, int requested) {
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("playerUuid", owner.getUniqueId());
+            details.put("requestedDogs", requested);
+            details.put("foundDogs", result.locations().size());
+            details.put("foundWolfUuids", result.locations().keySet().stream().limit(32).toList());
+            details.put("worldsExamined", result.worldsExamined());
+            details.put("regionFilesExamined", result.regionFilesExamined());
+            details.put("chunksExamined", result.chunksExamined());
+            details.put("compressedBytes", result.compressedBytes());
+            details.put("decompressedBytes", result.decompressedBytes());
+            details.put("malformedChunks", result.malformedChunks());
+            details.put("unsupportedCompressionChunks", result.unsupportedCompressionChunks());
+            details.put("elapsedMillis", result.elapsedMillis());
+            details.put("limitReached", result.limitReached());
+            details.put("saturated", result.saturated());
+            details.put("cancelled", result.cancelled());
+            if (result.failure() != null) {
+                plugin.getDiagnostics().errorRateLimited("entity-region-recovery-failed", 60_000L,
+                        "TELEPORT_ENTITY_REGION_RECOVERY_FAILED",
+                        "Salt-okunur entity-region kurtarma işlemi tamamlanamadı.",
+                        details, result.failure());
+            } else if (result.saturated()) {
+                plugin.getDiagnostics().warningRateLimited("entity-region-recovery-limited", 60_000L,
+                        "TELEPORT_ENTITY_REGION_RECOVERY_LIMITED",
+                        "Paylaşılan entity-region kurtarma işçisi yeni aramayı kabul edemedi.",
+                        details);
+            } else if (!result.cancelled()) {
+                plugin.getDiagnostics().infoRateLimited("entity-region-recovery-" + owner.getUniqueId(), 60_000L,
+                        "TELEPORT_ENTITY_REGION_RECOVERY_SUCCESS",
+                        "Sınırsız kapsamlı, oran sınırlı entity-region taraması tamamlandı.", details);
+            }
         }
 
         private void loadOneChunk(SourceGroup group) {
@@ -378,8 +640,13 @@ public final class TeleportationManager {
         private void finish() {
             if (completed) return;
             completed = true;
-            activeSummons.remove(owner.getUniqueId());
-            callback.accept(new SummonResult(teleported, blocked, failedLoads, limitReached, false, false));
+            if (recoverySubscription != null) {
+                recoverySubscription.close();
+                recoverySubscription = null;
+            }
+            activeSummons.finish(owner.getUniqueId(), this);
+            callback.accept(new SummonResult(teleported, recoveredTeleported, blocked,
+                    failedLoads, limitReached, false, false, false));
         }
     }
 
@@ -456,35 +723,50 @@ public final class TeleportationManager {
             cancelTimeout();
             unregister();
             List<UUID> missing = new ArrayList<>();
+            int recoveredBefore = operation.recoveredTeleported;
+            Location destination = currentSafeLocation(operation.owner);
             try {
                 for (Dog dog : group.dogs) {
                     Wolf resolvedWolf = wolves.get(dog.getDogId());
                     if (resolvedWolf == null || !resolvedWolf.isValid()) resolvedWolf = dog.getWolf();
                     if (resolvedWolf == null || !resolvedWolf.isValid()) {
                         missing.add(dog.getDogId());
-                        operation.failedLoads++;
+                        if (group.regionRecovered) operation.failedLoads++;
                     } else if (operation.owner.isOnline()
                             && operation.owner.getUniqueId().equals(dog.getOwnerId())
-                            && teleportLoadedDog(dog, resolvedWolf, operation.safeLocation)) {
+                            && destination != null
+                            && teleportLoadedDog(dog, resolvedWolf, destination)) {
+                        operation.unresolvedDogs.remove(dog.getDogId());
                         operation.teleported++;
+                        if (group.regionRecovered) operation.recoveredTeleported++;
                     } else {
+                        operation.unresolvedDogs.remove(dog.getDogId());
                         operation.blocked++;
                     }
                 }
             } catch (RuntimeException exception) {
-                operation.failedLoads += Math.max(1, group.dogs.size() - missing.size());
+                if (group.regionRecovered) {
+                    operation.failedLoads += Math.max(1, group.dogs.size() - missing.size());
+                }
                 plugin.getDiagnostics().error("TELEPORT_CHUNK_TRANSACTION_FAILED",
                         "Geçici chunk ticket işlemi veya köpekleri ışınlama başarısız oldu.", context(), exception);
             } finally {
+                for (Dog dog : group.dogs) operation.busyDogs.remove(dog.getDogId());
                 closeTicket();
             }
             if (!missing.isEmpty()) logStaleLocation(missing);
+            int newlyRecovered = operation.recoveredTeleported - recoveredBefore;
+            if (newlyRecovered > 0 && operation.owner.isOnline()) {
+                MyDog.getLanguageManager().send(operation.owner, "command.comehere-recovered-success",
+                        "count", newlyRecovered);
+            }
+            operation.chunkInFlight = false;
             operation.continueOnMainThread();
         }
 
         private void chunkLoadTimedOut() {
             if (!isCurrent() || gate.timeout() != ChunkEntityLoadGate.Outcome.TIMED_OUT) return;
-            operation.failedLoads += group.dogs.size();
+            if (group.regionRecovered) operation.failedLoads += group.dogs.size();
             plugin.getDiagnostics().warning("TELEPORT_CHUNK_LOAD_TIMEOUT",
                     "Köpekleri çağırmak için kaynak chunk zamanında yüklenmedi.", context());
             finishFailure();
@@ -503,7 +785,7 @@ public final class TeleportationManager {
                 }
                 complete();
             } else {
-                operation.failedLoads += group.dogs.size();
+                if (group.regionRecovered) operation.failedLoads += group.dogs.size();
                 finishFailure();
             }
         }
@@ -516,7 +798,7 @@ public final class TeleportationManager {
         private void fail(String code, String message, Throwable failure) {
             if (!isCurrent()) return;
             gate.cancel();
-            operation.failedLoads += group.dogs.size();
+            if (group.regionRecovered) operation.failedLoads += group.dogs.size();
             plugin.getDiagnostics().error(code, message, context(), failure);
             finishFailure();
         }
@@ -524,7 +806,9 @@ public final class TeleportationManager {
         private void finishFailure() {
             cancelTimeout();
             unregister();
+            for (Dog dog : group.dogs) operation.busyDogs.remove(dog.getDogId());
             closeTicket();
+            operation.chunkInFlight = false;
             operation.continueOnMainThread();
         }
 
@@ -536,6 +820,7 @@ public final class TeleportationManager {
                 completionTask = null;
             }
             unregister();
+            for (Dog dog : group.dogs) operation.busyDogs.remove(dog.getDogId());
             closeTicket();
         }
 
@@ -569,7 +854,8 @@ public final class TeleportationManager {
             return Map.of("playerUuid", operation.owner.getUniqueId(),
                     "wolfUuids", group.dogs.stream().map(Dog::getDogId).toList(),
                     "dogCount", group.dogs.size(), "world", group.world.getName(),
-                    "chunkX", group.chunkX, "chunkZ", group.chunkZ);
+                    "chunkX", group.chunkX, "chunkZ", group.chunkZ,
+                    "source", group.regionRecovered ? "ENTITY_REGION" : "LAST_SEEN");
         }
 
         private void logStaleLocation(List<UUID> missing) {
@@ -589,11 +875,13 @@ public final class TeleportationManager {
         private final int chunkX;
         private final int chunkZ;
         private final List<Dog> dogs = new ArrayList<>();
+        private boolean regionRecovered;
 
-        private SourceGroup(World world, int chunkX, int chunkZ) {
+        private SourceGroup(World world, int chunkX, int chunkZ, boolean regionRecovered) {
             this.world = world;
             this.chunkX = chunkX;
             this.chunkZ = chunkZ;
+            this.regionRecovered = regionRecovered;
         }
 
         private ChunkKey key() {
@@ -656,18 +944,24 @@ public final class TeleportationManager {
         }
     }
 
-    public record SummonResult(int teleported, int blocked, int failedLoads, boolean limitReached,
-                               boolean alreadyRunning, boolean noSafeLocation) {
+    public record SummonResult(int teleported, int recoveredTeleported, int blocked, int failedLoads, boolean limitReached,
+                               boolean alreadyRunning, boolean noSafeLocation, boolean searchContinues) {
         private static SummonResult empty() {
-            return new SummonResult(0, 0, 0, false, false, false);
+            return new SummonResult(0, 0, 0, 0, false, false, false, false);
         }
 
         private static SummonResult alreadyRunningResult() {
-            return new SummonResult(0, 0, 0, false, true, false);
+            return new SummonResult(0, 0, 0, 0, false, true, false, false);
         }
 
         private static SummonResult noSafeLocationResult() {
-            return new SummonResult(0, 0, 0, false, false, true);
+            return new SummonResult(0, 0, 0, 0, false, false, true, false);
+        }
+
+        private static SummonResult repeatResult(int teleported, int blocked, boolean limitReached,
+                                                 boolean noSafeLocation, boolean searchContinues) {
+            return new SummonResult(teleported, 0, blocked, 0,
+                    limitReached, false, noSafeLocation, searchContinues);
         }
     }
 }

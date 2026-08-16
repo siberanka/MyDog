@@ -20,6 +20,8 @@ class TeleportPolicyTest {
         TeleportPolicy.Result result = TeleportPolicy.load(config);
 
         assertFalse(result.repaired());
+        assertTrue(result.policy().blocksWorld("WORLD_NETHER"));
+        assertFalse(result.policy().blocksWorld("world"));
         assertTrue(result.policy().blocks("WORLD_NETHER", 0, 64, 0));
         assertTrue(result.policy().blocks("world", -10, -64, 20));
         assertFalse(result.policy().blocks("world", 11, 64, 0));

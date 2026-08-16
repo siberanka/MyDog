@@ -21,6 +21,7 @@ import dk.fido2603.mydog.managers.NameDisplaySettings;
 import dk.fido2603.mydog.managers.OwnerNametagInheritanceSettings;
 import dk.fido2603.mydog.managers.TeamProtectionManager;
 import dk.fido2603.mydog.managers.TeamProtectionSettings;
+import dk.fido2603.mydog.managers.EntityRecoverySettings;
 import dk.fido2603.mydog.diagnostics.DiagnosticManager;
 import dk.fido2603.mydog.tasks.AttackModeTask;
 import dk.fido2603.mydog.tasks.DistanceTask;
@@ -143,6 +144,7 @@ public class MyDog extends JavaPlugin {
     public String serverName = "Your Server";
     private List<Material> healingMaterials = HealingMaterialSettings.defaults();
     private TeleportPolicy teleportPolicy = TeleportPolicy.allowAll();
+    private EntityRecoverySettings entityRecoverySettings = EntityRecoverySettings.DEFAULTS;
     private DogLimitSettings dogLimitSettings = DogLimitSettings.unlimited();
     private TeamProtectionSettings teamProtectionSettings = TeamProtectionSettings.DEFAULTS;
     private OwnerNametagInheritanceSettings ownerNametagInheritanceSettings =
@@ -198,6 +200,10 @@ public class MyDog extends JavaPlugin {
 
     public TeleportPolicy getTeleportPolicy() {
         return teleportPolicy;
+    }
+
+    public EntityRecoverySettings getEntityRecoverySettings() {
+        return entityRecoverySettings;
     }
 
     public DogLimitSettings getDogLimitSettings() {
@@ -366,6 +372,7 @@ public class MyDog extends JavaPlugin {
 
         HealingMaterialSettings.Result healingResult = HealingMaterialSettings.load(config);
         TeleportPolicy.Result teleportResult = TeleportPolicy.load(config);
+        EntityRecoverySettings.Result recoveryResult = EntityRecoverySettings.load(config);
         DogLimitSettings.Result limitResult = DogLimitSettings.load(config);
         SoundSettings.Result soundResult = SoundSettings.load(config);
         NameDisplaySettings.Result nameDisplayResult = NameDisplaySettings.load(config);
@@ -374,6 +381,7 @@ public class MyDog extends JavaPlugin {
                 OwnerNametagInheritanceSettings.load(config);
         this.healingMaterials = healingResult.materials();
         this.teleportPolicy = teleportResult.policy();
+        this.entityRecoverySettings = recoveryResult.settings();
         this.dogLimitSettings = limitResult.settings();
         this.levelUpSound = soundResult.soundKey();
         this.nameDisplayMode = nameDisplayResult.mode();
@@ -381,12 +389,13 @@ public class MyDog extends JavaPlugin {
         this.ownerNametagInheritanceSettings = ownerNametagResult.settings();
         HealingMaterialSettings.write(config, healingMaterials);
         teleportPolicy.write(config);
+        entityRecoverySettings.write(config);
         dogLimitSettings.write(config);
         SoundSettings.write(config, levelUpSound);
         NameDisplaySettings.write(config, nameDisplayMode);
         teamProtectionSettings.write(config);
         ownerNametagInheritanceSettings.write(config);
-        if (healingResult.repaired() || teleportResult.repaired() || limitResult.repaired()
+        if (healingResult.repaired() || teleportResult.repaired() || recoveryResult.repaired() || limitResult.repaired()
                 || soundResult.repaired() || nameDisplayResult.repaired() || teamProtectionResult.repaired()
                 || ownerNametagResult.repaired()) {
             try {
@@ -519,6 +528,7 @@ public class MyDog extends JavaPlugin {
 		config.set("DogSettings.LowHealthMessageCooldown", this.lowHealthMessageCooldown);
         HealingMaterialSettings.write(config, healingMaterials);
         teleportPolicy.write(config);
+        entityRecoverySettings.write(config);
         dogLimitSettings.write(config);
         teamProtectionSettings.write(config);
         ownerNametagInheritanceSettings.write(config);

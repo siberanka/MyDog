@@ -1,5 +1,30 @@
 # Değişiklik günlüğü
 
+## 1.7.6 - 2026-08-16
+
+- Bulunamayan köpeklerin paylaşılan arka plan taraması sürerken `/köpek çağır` yeniden kullanılabilir. Yüklü ve konumu doğrulanmış köpekler oyuncunun güncel güvenli konumuna tekrar çağrılır; mevcut tarama/abonelik durdurulmaz, yeniden başlatılmaz ve chunk callback'indeki köpekler çift işlenmez.
+- Kayıtlı chunk'ta bulunamayan köpekler için kısa süre/bayt/chunk tavanlı tarama kaldırıldı. Kara listedeki dünyalar hariç, dünya sınırlarıyla kesişen bütün mevcut `entities` region dosyaları tek, paylaşılan ve devam eden salt-okunur geçişte aranır.
+- Tarama kapsamı sınırsız kalırken kaynak tüketimi `RecoveryIO.MebibytesPerSecond` ve `PauseMillisBetweenRegions` ile oran sınırlanır. Disk/NBT işi düşük öncelikli tek daemon işçide yürür; Bukkit nesneleri asenkron threade taşınmaz ve eşzamanlı komutlar aynı taramaya abone olur.
+- Tek geçiş bütün kayıtlı köpek UUID + sahip UUID çiftlerini tazeler. Bulunan chunk merkezleri `dogs.yml` belleğine işlenir, gerçek kurt yüklendiğinde kesin konum kaydedilir; sonraki çağrı önce bu chunk'ı doğrudan dener.
+- Bir köpek bulunduğunda tam dünya taramasının bitmesi beklenmeden chunk asenkron yüklenir, UUID/sahiplik/canlılık/bölge kuralları tekrar doğrulanır ve oyuncuya bulundu/çağrıldı mesajı gönderilir.
+- Dünya sınırı filtresi, ilerlemeli sonuç, yanlış sahip ve iç içe UUID reddi, eski 512-region eşiğinin üzerinde kesintisiz tarama, kooperatif kapanış ve bozuk NBT senaryoları regression testleriyle kapsandı.
+
+## 1.7.5 - 2026-08-15
+
+- `/köpek çağır`, canlı UUID indekslerinde bulunamayan köpekleri önce son görüldükleri dünyanın, ardından kara listede olmayan yüklü dünyaların salt-okunur `entities` region dosyalarında UUID ile arar.
+- Region araması Bukkit dünya API'sine asenkron erişmez: tek düşük öncelikli daemon işçi, bir çalışan ve bir bekleyen iş sınırı, 8 saniye, 32 dünya, dünya başına 128/toplam 512 region, 16.384 chunk, 128 MiB sıkıştırılmış ve 128 MiB açılmış veri bütçeleriyle çalışır.
+- NBT okuyucu yalnızca kök entity UUID/type alanlarını kabul eder; iç içe sahip UUID'leri eşleşme saymaz. Bozuk derinlik, koleksiyon uzunluğu, sıkıştırma, dış dosya, yol ve I/O girdileri kapalı kalır ve hiçbir dünya dosyası yazılmaz.
+- Bulunan chunk Paper'ın eşzamansız, üretimsiz API'siyle açılır; gerçek kurt UUID'si, sahibi, canlılığı ve ışınlanma politikası ana thread'de yeniden doğrulanır. MyDog ticket'ı başarı, hata, zaman aşımı ve kapanışta bırakılır; önceden kapalı chunk için unload istenir.
+- Kurtarma kuyruğu dolarsa veya güvenlik bütçesine ulaşırsa thread bloklamadan mevcut `LastSeen` yoluna dönülür; tek özet tanılama kaydı dosya/chunk/bayt/süre ve hata sayaçlarını içerir.
+- Kayıtlı bir köpek `UNLOAD` veya `DEATH` dışında `PLUGIN`, `MERGE`, `DISCARD` gibi bir nedenle kaldırılırsa neden ve son chunk, hata döngüsü oluşturmayan `MANAGED_DOG_ENTITY_REMOVED` kaydına yazılır.
+
+## 1.7.4 - 2026-08-15
+
+- Yüklü MyDog kurtları, yalnızca sunucunun global UUID tablosuna bağlı kalmadan entity yükleme/boşaltma yaşam döngüsüyle izlenir; Leaf/Paper türevlerinde geçici global indeks kaybı çağırmayı bozmaz.
+- Hızlı canlı-köpek indeksi kaçırırsa dünya başına sabit maliyetli UUID sorgusu kullanılır. Entity/chunk taraması, periyodik görev veya zorla chunk yükleme eklenmedi.
+- Eklenti başlangıcında bulunan kayıtlı kurtların gerçek konumları tek birleştirilmiş kayıt işlemiyle tazelenir; böylece eski `LastSeen` chunk'ına yönelme engellenir.
+- Eski entity'nin gecikmiş unload olayı, aynı UUID için daha yeni yüklenmiş entity kaydını silemez; geçersiz kayıtlar ilk erişimde kendiliğinden atılır.
+
 ## 1.7.3 - 2026-08-15
 
 - `/köpek çağır` aynı kaynak chunk'ı gösteren köpek kayıtlarını tek yükleme işlemi altında toplar; aynı bayat konum için köpek başına iki saniyelik tekrar ve gereksiz ticket döngüsü kaldırıldı.

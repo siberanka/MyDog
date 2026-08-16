@@ -4,6 +4,7 @@ import dk.fido2603.mydog.MyDog;
 import dk.fido2603.mydog.objects.Dog;
 import dk.fido2603.mydog.utils.MessageUtils;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Tameable;
@@ -27,6 +28,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.EventExecutor;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,6 +49,7 @@ public final class CompatibilityManager implements Listener {
     private final NamespacedKey managedKey;
     private final NamespacedKey legacyNameDisplayKey;
     private final Set<UUID> managedDogIds = ConcurrentHashMap.newKeySet();
+    private final LoadedEntityIndex<Wolf> loadedDogs = new LoadedEntityIndex<>();
     private boolean legacyDisplayCleanupComplete;
     private PetNametagInheritanceBridge petNametagBridge;
     private Listener wildStackerListener;
@@ -89,6 +92,7 @@ public final class CompatibilityManager implements Listener {
 
     public void markManaged(Wolf wolf) {
         managedDogIds.add(wolf.getUniqueId());
+        loadedDogs.remember(wolf.getUniqueId(), wolf);
         wolf.getPersistentDataContainer().set(managedKey, PersistentDataType.BYTE, (byte) 1);
     }
 
@@ -97,7 +101,47 @@ public final class CompatibilityManager implements Listener {
     }
 
     public void forgetManaged(UUID entityId) {
-        if (entityId != null) managedDogIds.remove(entityId);
+        if (entityId == null) return;
+        managedDogIds.remove(entityId);
+        loadedDogs.forget(entityId);
+    }
+
+    /**
+     * Resolves a loaded dog without scanning entities or loading chunks. Some
+     * server forks can temporarily miss an entity in the server-wide UUID index,
+     * so observed load events and each world's UUID index are safe fallbacks.
+     */
+    public Wolf resolveLoadedDog(UUID entityId) {
+        if (entityId == null) return null;
+        if (!Bukkit.isPrimaryThread()) {
+            plugin.getDiagnostics().warningRateLimited("dog-lookup-async", WARNING_INTERVAL_MILLIS,
+                    "DOG_ENTITY_LOOKUP_OFF_THREAD",
+                    "Köpek entity çözümlemesi ana sunucu iş parçacığı dışında reddedildi.",
+                    Map.of("wolfUuid", entityId, "thread", Thread.currentThread().getName()));
+            return null;
+        }
+
+        Wolf indexed = loadedDogs.resolve(entityId, this::isUsableWolf);
+        if (indexed != null) return indexed;
+
+        Entity serverEntity = plugin.getServer().getEntity(entityId);
+        if (serverEntity instanceof Wolf wolf && isUsableWolf(wolf)) {
+            loadedDogs.remember(entityId, wolf);
+            return wolf;
+        }
+
+        for (var world : plugin.getServer().getWorlds()) {
+            Entity worldEntity = world.getEntity(entityId);
+            if (!(worldEntity instanceof Wolf wolf) || !isUsableWolf(wolf)) continue;
+            loadedDogs.remember(entityId, wolf);
+            plugin.getDiagnostics().infoRateLimited("dog-world-index-" + entityId,
+                    10 * 60_000L, "DOG_ENTITY_WORLD_INDEX_RECOVERED",
+                    "Köpek, sunucu geneli UUID indeksinde bulunamadı ancak dünya indeksinden kurtarıldı.",
+                    Map.of("wolfUuid", entityId, "world", world.getKey(),
+                            "serverVersion", plugin.getServer().getMinecraftVersion()));
+            return wolf;
+        }
+        return null;
     }
 
     public boolean applyNameDisplay(Wolf wolf, Component name, NameDisplaySettings.Mode mode) {
@@ -137,6 +181,7 @@ public final class CompatibilityManager implements Listener {
         if (bridge != null) bridge.untrack(wolf);
         removeLegacyPassengerDisplays(wolf);
         managedDogIds.remove(wolf.getUniqueId());
+        loadedDogs.forget(wolf.getUniqueId(), wolf);
         wolf.getPersistentDataContainer().remove(managedKey);
         wolf.setCustomNameVisible(true);
     }
@@ -145,6 +190,7 @@ public final class CompatibilityManager implements Listener {
         started = false;
         closeWildStackerProtection();
         managedDogIds.clear();
+        loadedDogs.clear();
         closePetNametagBridge();
     }
 
@@ -157,13 +203,14 @@ public final class CompatibilityManager implements Listener {
         if (bridge != null) bridge.track(event.getEntity());
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onEntitiesLoaded(EntitiesLoadEvent event) {
-        if (!bridgeAllTamedPets) return;
         PetNametagInheritanceBridge bridge = petNametagBridge;
-        if (bridge == null) return;
         for (Entity entity : event.getEntities()) {
-            if (entity instanceof Tameable tameable && tameable.isTamed() && !isRegisteredMyDog(entity)) {
+            if (entity instanceof Wolf wolf && isRegisteredMyDog(wolf)) {
+                loadedDogs.remember(wolf.getUniqueId(), wolf);
+            } else if (bridgeAllTamedPets && bridge != null
+                    && entity instanceof Tameable tameable && tameable.isTamed()) {
                 bridge.track(entity);
             }
         }
@@ -172,14 +219,29 @@ public final class CompatibilityManager implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntitiesUnloaded(EntitiesUnloadEvent event) {
         PetNametagInheritanceBridge bridge = petNametagBridge;
-        if (bridge == null) return;
         for (Entity entity : event.getEntities()) {
-            if (bridgeAllTamedPets || isRegisteredMyDog(entity)) bridge.untrack(entity);
+            if (entity instanceof Wolf wolf) loadedDogs.forget(wolf.getUniqueId(), wolf);
+            if (bridge != null && (bridgeAllTamedPets || isRegisteredMyDog(entity))) bridge.untrack(entity);
         }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntityRemoved(EntityRemoveEvent event) {
+        if (event.getEntity() instanceof Wolf wolf) {
+            boolean registered = managedDogIds.contains(wolf.getUniqueId())
+                    || MyDog.getDogManager().isDog(wolf.getUniqueId());
+            if (registered && event.getCause() != EntityRemoveEvent.Cause.UNLOAD
+                    && event.getCause() != EntityRemoveEvent.Cause.DEATH) {
+                plugin.getDiagnostics().warningRateLimited("managed-dog-removed-" + wolf.getUniqueId(),
+                        WARNING_INTERVAL_MILLIS, "MANAGED_DOG_ENTITY_REMOVED",
+                        "Kayıtlı köpek unload/ölüm dışında bir nedenle dünyadan kaldırıldı; kalıcı entity verisi başka bir sistem tarafından silinmiş olabilir.",
+                        Map.of("wolfUuid", wolf.getUniqueId(), "cause", event.getCause(),
+                                "world", wolf.getWorld().getKey(), "chunkX", wolf.getLocation().getBlockX() >> 4,
+                                "chunkZ", wolf.getLocation().getBlockZ() >> 4,
+                                "valid", wolf.isValid(), "dead", wolf.isDead()));
+            }
+            loadedDogs.forget(wolf.getUniqueId(), wolf);
+        }
         PetNametagInheritanceBridge bridge = petNametagBridge;
         if (bridge != null) bridge.untrack(event.getEntity());
     }
@@ -264,22 +326,14 @@ public final class CompatibilityManager implements Listener {
     }
 
     private void initializeLoadedNames() {
-        int loadedDogs = 0;
-        int failedDogs = 0;
+        List<Wolf> registeredDogs = new ArrayList<>();
         int additionalTamedPets = 0;
         PetNametagInheritanceBridge bridge = petNametagBridge;
         for (var world : plugin.getServer().getWorlds()) {
             for (Wolf wolf : world.getEntitiesByClass(Wolf.class)) {
                 if (!MyDog.getDogManager().isDog(wolf.getUniqueId())) continue;
-                loadedDogs++;
-                Dog dog = MyDog.getDogManager().getDog(wolf.getUniqueId());
-                if (dog == null || !dog.setDogCustomName()) {
-                    failedDogs++;
-                    plugin.getDiagnostics().warningRateLimited("nametag-scan-failed-" + wolf.getUniqueId(),
-                            WARNING_INTERVAL_MILLIS, "NAMETAG_STARTUP_APPLY_FAILED",
-                            "Yüklü bir MyDog kurdunun Vanilla adı başlangıçta uygulanamadı.",
-                            Map.of("wolfUuid", wolf.getUniqueId(), "world", world.getKey()));
-                }
+                this.loadedDogs.remember(wolf.getUniqueId(), wolf);
+                registeredDogs.add(wolf);
             }
             if (bridgeAllTamedPets && bridge != null) {
                 for (Tameable tameable : world.getEntitiesByClass(Tameable.class)) {
@@ -289,9 +343,25 @@ public final class CompatibilityManager implements Listener {
                 }
             }
         }
+        int[] results = {0, 0};
+        MyDog.getDogManager().runMutationBatch(() -> {
+            for (Wolf wolf : registeredDogs) {
+                Dog dog = MyDog.getDogManager().getDog(wolf.getUniqueId());
+                if (dog != null && dog.saveDogLocation(wolf.getLocation())) results[0]++;
+                if (dog == null || !dog.setDogCustomName()) {
+                    results[1]++;
+                    plugin.getDiagnostics().warningRateLimited("nametag-scan-failed-" + wolf.getUniqueId(),
+                            WARNING_INTERVAL_MILLIS, "NAMETAG_STARTUP_APPLY_FAILED",
+                            "Yüklü bir MyDog kurdunun Vanilla adı başlangıçta uygulanamadı.",
+                            Map.of("wolfUuid", wolf.getUniqueId(), "world", wolf.getWorld().getKey()));
+                }
+            }
+        });
         plugin.getDiagnostics().infoRateLimited("nametag-loaded-scan", 10 * 60_000L,
                 "NAMETAG_STARTUP_SCAN", "Yüklü MyDog kurtlarının Vanilla adları yenilendi.",
-                Map.of("loadedDogs", loadedDogs, "failedDogs", failedDogs,
+                Map.of("loadedDogs", registeredDogs.size(), "failedDogs", results[1],
+                        "indexedDogs", this.loadedDogs.size(),
+                        "refreshedLocations", results[0],
                         "additionalTamedPets", additionalTamedPets,
                         "allTamedPets", bridgeAllTamedPets,
                         "mode", plugin.nameDisplayMode.name()));
@@ -371,6 +441,10 @@ public final class CompatibilityManager implements Listener {
 
     private boolean isRegisteredMyDog(Entity entity) {
         return entity instanceof Wolf && MyDog.getDogManager().isDog(entity.getUniqueId());
+    }
+
+    private boolean isUsableWolf(Wolf wolf) {
+        return wolf != null && wolf.isValid() && !wolf.isDead();
     }
 
     private boolean isPacketEvents(Plugin dependency) {

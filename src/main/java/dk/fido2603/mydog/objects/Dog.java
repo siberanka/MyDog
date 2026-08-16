@@ -10,7 +10,6 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
 
@@ -147,12 +146,7 @@ public class Dog {
     }
 
     public Wolf getWolf() {
-        Entity wolfEntity = MyDog.instance().getServer().getEntity(dogId);
-        if (wolfEntity == null || !wolfEntity.isValid() || !(wolfEntity instanceof Wolf)) {
-            return null;
-        }
-
-        return (Wolf) wolfEntity;
+        return MyDog.getCompatibilityManager().resolveLoadedDog(dogId);
     }
 
     /**
